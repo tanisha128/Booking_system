@@ -1,0 +1,119 @@
+# Local development stack. Usage: cp .env.example .env && docker compose up --build
+name: receptionist
+
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  environment:
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    REDIS_URL: redis://redis:6379/0
+    OLLAMA_BASE_URL: http://host.docker.internal:11434
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      APP_DB_USER: ${APP_DB_USER:?set in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    # Every port is published on 127.0.0.1 only: reachable from this computer, not from
+    # others on the same network. Redis has no password, so never open it wider.
+    ports:
+      - "127.0.0.1:5433:5432"  # 5432 is taken by a PostgreSQL installed on Windows
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    # Mounted source + PYTHONPATH shadows the installed package so --reload sees edits.
+    command:
+      - uvicorn
+      - receptionist.main:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8000
+      - --no-access-log
+      - --reload
+      - --reload-dir=/app/src
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      PYTHONPATH: /app/src
+      VOICE_ENABLED: "true"
+      VOICE_MODEL_DIR: /models
+    volumes:
+      - ./backend/src:/app/src:ro
+      - voice_models:/models
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # The dashboard at http://localhost:8080. nginx serves it and passes /api to the api service.
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    command: ["arq", "receptionist.worker.WorkerSettings"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "arq", "--check", "receptionist.worker.WorkerSettings"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  pgdata:
+  voice_models:

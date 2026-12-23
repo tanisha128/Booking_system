@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Voice test</title>
+<style>
+  :root { color-scheme: light dark; --line: #8886; --muted: #888; --accent: #2563eb; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  p.note { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  form { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+  label { display: grid; gap: .15rem; font-size: .85rem; }
+  input { font: inherit; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 6px; }
+  .actions { display: flex; gap: .5rem; align-items: center; margin: .9rem 0; flex-wrap: wrap; }
+  button { font: inherit; padding: .45rem .9rem; border-radius: 6px; border: 1px solid var(--line);
+           background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { font-size: .9rem; color: var(--muted); }
+  #log { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem;
+         min-height: 12rem; max-height: 50vh; overflow: auto; }
+  .line { margin: .35rem 0; }
+  .who { font-weight: 600; margin-right: .35rem; }
+  .caller .who { color: var(--accent); }
+  .system { color: var(--muted); font-size: .85rem; }
+  #partial { color: var(--muted); font-style: italic; min-height: 1.5em; margin: .35rem 0; }
+  #metrics { font: 13px/1.5 ui-monospace, monospace; color: var(--muted); margin-top: .6rem; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>Voice test</h1>
+<p class="note">Use Chrome or Edge on localhost, ideally with headphones. Use made-up details only.</p>
+<form id="form">
+  <label>Owner or manager email <input id="email" type="email" autocomplete="username" required></label>
+  <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+  <label>Caller's phone number, with country code <input id="phone" type="tel" value="+91 90000 00001" placeholder="+91 98765 43210"></label>
+</form>
+<div class="actions">
+  <button id="start" class="primary" type="button">Start call</button>
+  <button id="end" type="button" disabled>End call</button>
+  <span id="status" role="status">Not connected</span>
+</div>
+<div id="log" aria-live="polite"></div>
+<div id="partial"></div>
+<div id="metrics"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const CAPTURE_RATE = 16000;
+const FRAME_SAMPLES = 512;
+
+// Runs on the audio thread: turns the mic into 16-bit samples, in pieces of one frame.
+const WORKLET = `
+class Capture extends AudioWorkletProcessor {
+  constructor() { super(); this.buffer = new Int16Array(${FRAME_SAMPLES}); this.used = 0; }
+  process(inputs) {
+    const input = inputs[0][0];
+    if (!input) return true;
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      this.buffer[this.used++] = s < 0 ? s * 32768 : s * 32767;
+      if (this.used === this.buffer.length) {
+        this.port.postMessage(this.buffer.slice().buffer);
+        this.used = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("capture", Capture);`;
+
+let socket, captureContext, playbackContext, mic, playbackRate, nextPlayTime = 0;
+const playing = new Set();
+
+function say(who, text, kind) {
+  const line = document.createElement("div");
+  line.className = "line " + kind;
+  if (who) {
+    const name = document.createElement("span");
+    name.className = "who";
+    name.textContent = who + ":";
+    line.append(name);
+  }
+  line.append(text);
+  $("log").append(line);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function setStatus(text) { $("status").textContent = text; }
+
+async function logIn() {
+  const response = await fetch("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: $("email").value, password: $("password").value }),
+  });
+  if (!response.ok) throw new Error("Login failed. Check the email and password.");
+  return (await response.json()).access_token;
+}
+
+async function startMic() {
+  // No automatic gain: it makes people talking in the background as loud as the caller.
+  mic = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+  });
+  captureContext = new AudioContext({ sampleRate: CAPTURE_RATE });
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+  await captureContext.audioWorklet.addModule(url);
+  URL.revokeObjectURL(url);
+  const node = new AudioWorkletNode(captureContext, "capture");
+  node.port.onmessage = ({ data }) => {
+    if (socket && socket.readyState === WebSocket.OPEN) socket.send(data);
+  };
+  captureContext.createMediaStreamSource(mic).connect(node);
+}
+
+function playAudio(buffer) {
+  const samples = new Int16Array(buffer);
+  if (!samples.length) return;
+  const audio = playbackContext.createBuffer(1, samples.length, playbackRate);
+  const channel = audio.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) channel[i] = samples[i] / 32768;
+  const source = playbackContext.createBufferSource();
+  source.buffer = audio;
+  source.connect(playbackContext.destination);
+  const now = playbackContext.currentTime;
+  nextPlayTime = Math.max(nextPlayTime, now + 0.03);
+  source.start(nextPlayTime);
+  nextPlayTime += audio.duration;
+  playing.add(source);
+  source.onended = () => playing.delete(source);
+}
+
+function stopAudio() {
+  for (const source of playing) { try { source.stop(); } catch {} }
+  playing.clear();
+  nextPlayTime = 0;
+}
+
+function onMessage(message) {
+  switch (message.type) {
+    case "loading": setStatus("Loading the speech models. The first call can take a few minutes..."); break;
+    case "ready":
+      playbackRate = message.sample_rate;
+      setStatus("In call. Go ahead and speak.");
+      break;
+    case "speech_started": setStatus("Listening..."); break;
+    case "partial": $("partial").textContent = message.text; break;
+    case "speech_ended": setStatus("Thinking..."); break;
+    case "ignored": $("partial").textContent = ""; setStatus("In call."); break;
+    case "transcript":
+      $("partial").textContent = "";
+      say("Caller", message.text, "caller");
+      break;
+    case "reply":
+      say("Agent", message.text, "agent");
+      if (message.handed_off) say("", "Passed to a member of staff.", "system");
+      break;
+    case "filler": say("Agent", message.text, "agent"); break;
+    case "stop_audio":
+      stopAudio();
+      say("", "Interrupted.", "system");
+      break;
+    case "speech_done": setStatus("In call."); break;
+    case "metrics":
+      if (message.total_ms != null) {
+        $("metrics").textContent =
+          `Last turn: ${message.total_ms}ms total | waiting for silence ${message.end_silence_ms} | ` +
+          `speech to text ${message.stt_ms} | agent ${message.agent_ms} | first audio ${message.tts_first_audio_ms}`;
+      }
+      break;
+    case "error": say("", "Problem: " + message.code, "system"); break;
+    case "call_ended":
+      say("", "Call ended: " + message.reason, "system");
+      break;
+  }
+}
+
+function internationalNumber(text) {
+  let digits = text.replace(/[\s().-]/g, "");
+  if (digits.startsWith("00")) digits = "+" + digits.slice(2);
+  return /^\+[1-9][0-9]{6,14}$/.test(digits) ? digits : null;
+}
+
+async function startCall() {
+  const phone = internationalNumber($("phone").value);
+  if (!phone) {
+    setStatus("Enter the caller's phone number with its country code, for example +91 98765 43210.");
+    $("phone").focus();
+    return;
+  }
+  $("start").disabled = true;
+  try {
+    setStatus("Logging in...");
+    const token = await logIn();
+    setStatus("Starting the microphone...");
+    playbackContext = new AudioContext();
+    await startMic();
+    setStatus("Connecting. The first call can take a while, as models load...");
+    socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/v1/voice/calls`);
+    socket.binaryType = "arraybuffer";
+    socket.onopen = () => socket.send(JSON.stringify({ type: "start", token, caller_phone: phone }));
+    socket.onmessage = ({ data }) => {
+      if (typeof data === "string") onMessage(JSON.parse(data));
+      else playAudio(data);
+    };
+    socket.onclose = (event) => {
+      stopCall();
+      setStatus(event.reason || (event.code === 1000 || event.code === 1005 ? "Call ended." : `Disconnected (${event.code}).`));
+    };
+    $("end").disabled = false;
+  } catch (error) {
+    stopCall();
+    setStatus(error.message);
+  }
+}
+
+function stopCall() {
+  stopAudio();
+  if (mic) mic.getTracks().forEach((track) => track.stop());
+  if (captureContext) captureContext.close();
+  if (playbackContext) playbackContext.close();
+  mic = captureContext = playbackContext = undefined;
+  $("start").disabled = false;
+  $("end").disabled = true;
+}
+
+$("start").addEventListener("click", startCall);
+$("end").addEventListener("click", () => {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "end" }));
+    socket.close();
+  }
+  stopCall();
+  setStatus("Call ended.");
+});
+</script>
+</body>
+</html>
