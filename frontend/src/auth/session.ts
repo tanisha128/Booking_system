@@ -1,5 +1,6 @@
 import { createContext, use } from "react";
 
+import type { Signup } from "../api/queries";
 import type { Me, Role } from "../api/types";
 
 export type AuthState =
@@ -11,6 +12,7 @@ export type AuthState =
 export interface AuthContextValue {
   state: AuthState;
   signIn: (email: string, password: string) => Promise<void>;
+  signUp: (details: Signup) => Promise<void>;
   signOut: () => void;
 }
 
@@ -18,7 +20,8 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function useAuth(): AuthContextValue {
   const value = use(AuthContext);
-  if (value === null) throw new Error("useAuth must be used inside AuthProvider");
+  if (value === null)
+    throw new Error("useAuth must be used inside AuthProvider");
   return value;
 }
 

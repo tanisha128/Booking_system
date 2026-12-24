@@ -33,7 +33,13 @@ type SeriesKey = (typeof SERIES)[number]["key"];
 const AXIS_TICK = { fill: "var(--muted)", fontSize: 12 };
 
 function LineKey({ color }: { color: string }) {
-  return <span aria-hidden className="inline-block h-0.5 w-3 rounded" style={{ background: color }} />;
+  return (
+    <span
+      aria-hidden
+      className="inline-block h-0.5 w-3 rounded"
+      style={{ background: color }}
+    />
+  );
 }
 
 function DailyTooltip({ active, payload, label }: TooltipContentProps) {
@@ -46,7 +52,9 @@ function DailyTooltip({ active, payload, label }: TooltipContentProps) {
         return (
           <p key={series.key} className="flex items-center gap-2">
             <LineKey color={series.color} />
-            <span className="tabular font-semibold text-ink">{String(entry?.value ?? 0)}</span>
+            <span className="tabular font-semibold text-ink">
+              {String(entry?.value ?? 0)}
+            </span>
             <span className="text-ink-2">{series.label}</span>
           </p>
         );
@@ -63,7 +71,10 @@ export function DailyActivityChart({ days }: { days: Summary["by_day"] }) {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">
+        <ul
+          aria-label="Legend"
+          className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2"
+        >
           {SERIES.map((series) => (
             <li key={series.key} className="flex items-center gap-1.5">
               <LineKey color={series.color} />
@@ -85,11 +96,20 @@ export function DailyActivityChart({ days }: { days: Summary["by_day"] }) {
         <DailyTable days={days} />
       ) : (
         <div className="h-72" aria-hidden>
-          <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height: 288 }}>
-            <LineChart data={days} margin={{ top: 8, right: 16, bottom: 0, left: -16 }}>
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            initialDimension={{ width: 600, height: 288 }}
+          >
+            <LineChart
+              data={days}
+              margin={{ top: 8, right: 16, bottom: 0, left: -16 }}
+            >
               <XAxis
                 dataKey="day"
-                tickFormatter={(day: string) => formatDay(day, { weekday: undefined })}
+                tickFormatter={(day: string) =>
+                  formatDay(day, { weekday: undefined })
+                }
                 tick={AXIS_TICK}
                 tickLine={false}
                 axisLine={{ stroke: "var(--axis)" }}
@@ -119,10 +139,20 @@ export function DailyActivityChart({ days }: { days: Summary["by_day"] }) {
                   strokeLinejoin="round"
                   dot={
                     showDots
-                      ? { r: 4, fill: series.color, stroke: "var(--surface)", strokeWidth: 2 }
+                      ? {
+                          r: 4,
+                          fill: series.color,
+                          stroke: "var(--surface)",
+                          strokeWidth: 2,
+                        }
                       : false
                   }
-                  activeDot={{ r: 5, fill: series.color, stroke: "var(--surface)", strokeWidth: 2 }}
+                  activeDot={{
+                    r: 5,
+                    fill: series.color,
+                    stroke: "var(--surface)",
+                    strokeWidth: 2,
+                  }}
                   isAnimationActive={false}
                 />
               ))}
@@ -138,7 +168,9 @@ function DailyTable({ days }: { days: Summary["by_day"] }) {
   return (
     <div className="max-h-72 overflow-y-auto">
       <table className="w-full text-sm">
-        <caption className="sr-only">Calls, bookings and handoffs per day</caption>
+        <caption className="sr-only">
+          Calls, bookings and handoffs per day
+        </caption>
         <thead className="sticky top-0 bg-surface text-left text-ink-2">
           <tr>
             <th className="py-1.5 font-medium">Day</th>
@@ -172,8 +204,18 @@ function DailyTable({ days }: { days: Summary["by_day"] }) {
  * on colour, and the table lists the five reasons one by one.
  */
 const REASON_GROUPS = [
-  { key: "person", label: "Caller asked for a person", reasons: ["caller_request"], color: "var(--series-1)" },
-  { key: "medical", label: "Medical or urgent", reasons: ["medical", "urgent"], color: "var(--series-2)" },
+  {
+    key: "person",
+    label: "Caller asked for a person",
+    reasons: ["caller_request"],
+    color: "var(--series-1)",
+  },
+  {
+    key: "medical",
+    label: "Medical or urgent",
+    reasons: ["medical", "urgent"],
+    color: "var(--series-2)",
+  },
   {
     key: "unsure",
     label: "Agent unsure",
@@ -193,12 +235,17 @@ interface Slice {
 }
 
 function slicesOf(reasons: Record<string, number>): Slice[] {
-  const known = new Set<string>(REASON_GROUPS.flatMap((group) => [...group.reasons]));
+  const known = new Set<string>(
+    REASON_GROUPS.flatMap((group) => [...group.reasons]),
+  );
   const groups = REASON_GROUPS.map((group) => ({
     key: group.key,
     label: group.label,
     color: group.color,
-    count: group.reasons.reduce((sum, reason) => sum + (reasons[reason] ?? 0), 0),
+    count: group.reasons.reduce(
+      (sum, reason) => sum + (reasons[reason] ?? 0),
+      0,
+    ),
   }));
   // A reason added later still counts, with the closest group rather than vanishing.
   const other = Object.entries(reasons).reduce(
@@ -210,11 +257,21 @@ function slicesOf(reasons: Record<string, number>): Slice[] {
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   return groups
     .filter((group) => group.count > 0)
-    .map((group) => ({ ...group, fill: group.color, share: total === 0 ? 0 : group.count / total }));
+    .map((group) => ({
+      ...group,
+      fill: group.color,
+      share: total === 0 ? 0 : group.count / total,
+    }));
 }
 
 function Swatch({ color }: { color: string }) {
-  return <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: color }} />;
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-2.5 shrink-0 rounded-full"
+      style={{ background: color }}
+    />
+  );
 }
 
 function SliceTooltip({ active, payload }: TooltipContentProps) {
@@ -233,7 +290,11 @@ function SliceTooltip({ active, payload }: TooltipContentProps) {
   );
 }
 
-export function HandoffReasonsChart({ reasons }: { reasons: Record<string, number> }) {
+export function HandoffReasonsChart({
+  reasons,
+}: {
+  reasons: Record<string, number>;
+}) {
   const [asTable, setAsTable] = useState(false);
   const slices = slicesOf(reasons);
   const total = slices.reduce((sum, slice) => sum + slice.count, 0);
@@ -256,7 +317,11 @@ export function HandoffReasonsChart({ reasons }: { reasons: Record<string, numbe
       ) : (
         <div className="flex flex-col items-center gap-5">
           <div className="relative size-48" aria-hidden>
-            <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 192, height: 192 }}>
+            <ResponsiveContainer
+              width="100%"
+              height="100%"
+              initialDimension={{ width: 192, height: 192 }}
+            >
               <PieChart>
                 <Pie
                   data={slices}
@@ -275,18 +340,31 @@ export function HandoffReasonsChart({ reasons }: { reasons: Record<string, numbe
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
-                <p className="tabular text-3xl font-semibold tracking-tight">{formatCount(total)}</p>
-                <p className="text-xs text-muted">{total === 1 ? "handoff" : "handoffs"}</p>
+                <p className="tabular text-3xl font-semibold tracking-tight">
+                  {formatCount(total)}
+                </p>
+                <p className="text-xs text-muted">
+                  {total === 1 ? "handoff" : "handoffs"}
+                </p>
               </div>
             </div>
           </div>
           <ul aria-label="Handoffs by reason" className="w-full space-y-1">
             {slices.map((slice) => (
-              <li key={slice.key} className="flex items-center gap-2 rounded px-1 py-1.5 text-sm hover:bg-sunken">
+              <li
+                key={slice.key}
+                className="flex items-center gap-2 rounded px-1 py-1.5 text-sm hover:bg-sunken"
+              >
                 <Swatch color={slice.color} />
-                <span className="min-w-0 flex-1 truncate text-ink-2">{slice.label}</span>
-                <span className="tabular font-semibold">{formatCount(slice.count)}</span>
-                <span className="tabular w-12 text-right text-muted">{formatPercent(slice.share)}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-2">
+                  {slice.label}
+                </span>
+                <span className="tabular font-semibold">
+                  {formatCount(slice.count)}
+                </span>
+                <span className="tabular w-12 text-right text-muted">
+                  {formatPercent(slice.share)}
+                </span>
               </li>
             ))}
           </ul>

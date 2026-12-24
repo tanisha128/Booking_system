@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import { login, useMe } from "../api/queries";
+import { login, signup, useMe } from "../api/queries";
+import type { Signup } from "../api/queries";
 import { AuthContext } from "./session";
 import type { AuthState } from "./session";
 import { getToken, onTokenChange, setToken } from "./token";
@@ -22,6 +23,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(issued.access_token);
   }, []);
 
+  const signUp = useCallback(async (details: Signup) => {
+    const issued = await signup(details);
+    setToken(issued.access_token);
+  }, []);
+
   const signOut = useCallback(() => {
     setToken(null);
   }, []);
@@ -34,6 +40,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { status: "loading" };
   }, [token, data, isError, refetch]);
 
-  const value = useMemo(() => ({ state, signIn, signOut }), [state, signIn, signOut]);
+  const value = useMemo(
+    () => ({ state, signIn, signUp, signOut }),
+    [state, signIn, signUp, signOut],
+  );
   return <AuthContext value={value}>{children}</AuthContext>;
 }

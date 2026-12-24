@@ -21,3 +21,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+
+// jsdom draws nothing; the landing page's animated canvas simply stays blank.
+Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+  value: () => null,
+});

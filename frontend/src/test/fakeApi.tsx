@@ -49,10 +49,15 @@ export function fakeApi(routes: Record<string, Answer>) {
       );
     }
     const answer = routes[key];
-    const result = typeof answer === "function" ? (answer as (sent: Sent) => unknown)(entry) : answer;
+    const result =
+      typeof answer === "function"
+        ? (answer as (sent: Sent) => unknown)(entry)
+        : answer;
     if (typeof result === "object" && result !== null && "__reply" in result) {
       const { status, body } = result as ReturnType<typeof reply>;
-      return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
+      return status === 204
+        ? new Response(null, { status })
+        : Response.json(body, { status });
     }
     return Response.json(result);
   }
@@ -65,7 +70,11 @@ export function fakeApi(routes: Record<string, Answer>) {
   };
 }
 
-export const TENANT = { id: "t-1", name: "Sunrise Dental", timezone: "Asia/Kolkata" };
+export const TENANT = {
+  id: "t-1",
+  name: "Sunrise Dental",
+  timezone: "Asia/Kolkata",
+};
 
 export function meAs(role: Me["role"], staffId: string | null = null): Me {
   return {
@@ -78,7 +87,10 @@ export function meAs(role: Me["role"], staffId: string | null = null): Me {
 }
 
 /** The app at `path`, logged in unless `token` is null. */
-export function renderApp(path: string, { token = "a-token" }: { token?: string | null } = {}) {
+export function renderApp(
+  path: string,
+  { token = "a-token" }: { token?: string | null } = {},
+) {
   if (token !== null) setToken(token);
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });

@@ -1,7 +1,10 @@
 /** Line icons, drawn in the text colour. Decorative: the words next to them carry the meaning. */
 import type { ReactNode, SVGProps } from "react";
 
-function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: ReactNode }) {
+function Icon({
+  children,
+  ...props
+}: SVGProps<SVGSVGElement> & { children: ReactNode }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -42,6 +45,13 @@ export const CalendarIcon = (props: Props) => (
 export const PhoneIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M5 3.5h3.2l1.6 4.2-2.1 1.3a11 11 0 0 0 5.3 5.3l1.3-2.1 4.2 1.6V17a2 2 0 0 1-2 2A15.5 15.5 0 0 1 3 5.5a2 2 0 0 1 2-2Z" />
+  </Icon>
+);
+
+export const MicIcon = (props: Props) => (
+  <Icon {...props}>
+    <rect x="9" y="2.5" width="6" height="11" rx="3" />
+    <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4.5M8.5 21.5h7" />
   </Icon>
 );
 

@@ -24,6 +24,7 @@ from receptionist.modules.tenancy.repository import (
 from receptionist.modules.tenancy.schemas import (
     LoginRequest,
     MeRead,
+    SignupRequest,
     TenantRead,
     TenantUpdate,
     TokenResponse,
@@ -51,6 +52,30 @@ async def login(session: AsyncSession, request: LoginRequest, settings: Settings
         role=Role(record.role),
         staff_id=record.staff_id,
     )
+    return _token(principal, settings)
+
+
+async def signup(
+    sessions: async_sessionmaker[AsyncSession], request: SignupRequest, settings: Settings
+) -> TokenResponse:
+    """A new clinic and its owner, signed in at once. An email already in use is refused."""
+    tenant_id = await provision_tenant(
+        sessions,
+        name=request.clinic_name.strip(),
+        timezone=request.timezone,
+        owner_email=request.email,
+        owner_password=request.password,
+    )
+    async with sessions() as session:
+        record = await find_login_record(session, normalize_email(request.email))
+    assert record is not None  # noqa: S101  # it was created just above
+    return _token(
+        Principal(user_id=record.id, tenant_id=tenant_id, role=Role.OWNER, staff_id=None),
+        settings,
+    )
+
+
+def _token(principal: Principal, settings: Settings) -> TokenResponse:
     return TokenResponse(
         access_token=create_access_token(principal, settings),
         expires_in=settings.jwt_ttl_minutes * 60,

@@ -23,14 +23,12 @@ from receptionist.core.config import get_settings
 from receptionist.core.db import create_engine, create_session_factory
 from receptionist.core.errors import AppError
 from receptionist.core.security import Role
-from receptionist.modules.tenancy.schemas import TimeZoneName
+from receptionist.modules.tenancy.schemas import MIN_PASSWORD_LENGTH, TimeZoneName
 from receptionist.modules.tenancy.service import (
     provision_tenant,
     provision_user,
     reset_password,
 )
-
-MIN_PASSWORD_LENGTH = 12
 
 
 def _read_password() -> str:

@@ -1,6 +1,11 @@
 /** Small building blocks, so every page looks and behaves the same. */
 import { useEffect, useId, useRef } from "react";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+} from "react";
 
 import { messageOf } from "../api/client";
 
@@ -8,8 +13,10 @@ type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const VARIANTS: Record<Variant, string> = {
   primary: "bg-accent text-accent-ink shadow-card hover:brightness-110",
-  secondary: "border border-line bg-surface text-ink shadow-card hover:bg-sunken",
-  danger: "border border-line bg-surface text-bad shadow-card hover:bg-bad-soft",
+  secondary:
+    "border border-line bg-surface text-ink shadow-card hover:bg-sunken",
+  danger:
+    "border border-line bg-surface text-bad shadow-card hover:bg-bad-soft",
   ghost: "text-ink-2 hover:bg-sunken hover:text-ink",
 };
 
@@ -42,11 +49,15 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`shadow-card rounded-xl border border-line bg-surface p-4 sm:p-5 ${className}`}>
+    <section
+      className={`shadow-card rounded-xl border border-line bg-surface p-4 sm:p-5 ${className}`}
+    >
       {(title !== undefined || actions !== undefined) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
-            {title !== undefined && <h2 className="text-[15px] font-semibold">{title}</h2>}
+            {title !== undefined && (
+              <h2 className="text-[15px] font-semibold">{title}</h2>
+            )}
             {description !== undefined && (
               <p className="mt-0.5 text-sm text-ink-2">{description}</p>
             )}
@@ -72,9 +83,13 @@ export function PageHeader({
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description !== undefined && <p className="mt-1 text-sm text-ink-2">{description}</p>}
+        {description !== undefined && (
+          <p className="mt-1 text-sm text-ink-2">{description}</p>
+        )}
       </div>
-      {actions !== undefined && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions !== undefined && (
+        <div className="flex flex-wrap gap-2">{actions}</div>
+      )}
     </header>
   );
 }
@@ -90,7 +105,13 @@ const TONES: Record<Tone, string> = {
 };
 
 /** A status word. Colour only repeats what the word already says. */
-export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+export function Badge({
+  tone = "neutral",
+  children,
+}: {
+  tone?: Tone;
+  children: ReactNode;
+}) {
   return (
     <span
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}
@@ -125,8 +146,12 @@ export function StatTile({
           </span>
         )}
       </div>
-      <p className="tabular mt-2 text-3xl font-semibold tracking-tight">{value}</p>
-      {detail !== undefined && <p className="mt-1 text-xs text-muted">{detail}</p>}
+      <p className="tabular mt-2 text-3xl font-semibold tracking-tight">
+        {value}
+      </p>
+      {detail !== undefined && (
+        <p className="mt-1 text-xs text-muted">{detail}</p>
+      )}
     </div>
   );
 }
@@ -152,7 +177,13 @@ export function Loading({ label = "Loading…" }: { label?: string }) {
   );
 }
 
-export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
+export function ErrorNotice({
+  error,
+  retry,
+}: {
+  error: unknown;
+  retry?: () => void;
+}) {
   return (
     <div
       role="alert"
@@ -219,7 +250,9 @@ export function Dialog({
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    body.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    body.current
+      ?.querySelector<HTMLElement>("input, select, textarea, button")
+      ?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -265,7 +298,11 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-lg bg-sunken p-1">
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex rounded-lg bg-sunken p-1"
+    >
       {options.map((option) => (
         <button
           key={option.value}

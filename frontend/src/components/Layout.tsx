@@ -7,6 +7,7 @@ import {
   CalendarIcon,
   HeadsetIcon,
   InboxIcon,
+  MicIcon,
   OverviewIcon,
   PhoneIcon,
   SettingsIcon,
@@ -25,6 +26,7 @@ const MANAGER_NAV: NavItem[] = [
   { to: "/", label: "Overview", icon: OverviewIcon, end: true },
   { to: "/bookings", label: "Bookings", icon: CalendarIcon },
   { to: "/calls", label: "Calls", icon: PhoneIcon },
+  { to: "/test-call", label: "Test call", icon: MicIcon },
   { to: "/handoffs", label: "Handoffs", icon: HeadsetIcon },
   { to: "/requests", label: "Change requests", icon: InboxIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
@@ -112,7 +114,11 @@ export function Layout() {
               <p className="text-xs text-muted capitalize">{me.role}</p>
             </div>
           </div>
-          <Button variant="ghost" onClick={signOut} className="lg:mt-2 lg:w-full lg:justify-start">
+          <Button
+            variant="ghost"
+            onClick={signOut}
+            className="lg:mt-2 lg:w-full lg:justify-start"
+          >
             <SignOutIcon />
             Sign out
           </Button>

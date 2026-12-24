@@ -20,13 +20,40 @@ const CALL = {
 
 const EVENTS = [
   event(0, "call_started", {}),
-  event(1, "caller_turn", { text: "I'd like a cleaning tomorrow <script>alert(1)</script>" }),
-  event(2, "tool_call", { tool: "check_availability", args: { day: "2026-11-10" } }, 600),
-  event(3, "tool_result", { tool: "check_availability", result: { ok: true, slots: [] } }, 40),
-  event(4, "agent_turn", { text: "I have 11 AM tomorrow. Shall I book it?" }, 900),
-  event(5, "voice_turn", { stt_ms: 300, agent_ms: 1200, tts_first_audio_ms: 150 }, 2250),
+  event(1, "caller_turn", {
+    text: "I'd like a cleaning tomorrow <script>alert(1)</script>",
+  }),
+  event(
+    2,
+    "tool_call",
+    { tool: "check_availability", args: { day: "2026-11-10" } },
+    600,
+  ),
+  event(
+    3,
+    "tool_result",
+    { tool: "check_availability", result: { ok: true, slots: [] } },
+    40,
+  ),
+  event(
+    4,
+    "agent_turn",
+    { text: "I have 11 AM tomorrow. Shall I book it?" },
+    900,
+  ),
+  event(
+    5,
+    "voice_turn",
+    { stt_ms: 300, agent_ms: 1200, tts_first_audio_ms: 150 },
+    2250,
+  ),
   event(6, "barge_in", { heard: "I have 11" }),
-  event(7, "voice_turn", { stt_ms: 280, agent_ms: 900, tts_first_audio_ms: null }, null),
+  event(
+    7,
+    "voice_turn",
+    { stt_ms: 280, agent_ms: 900, tts_first_audio_ms: null },
+    null,
+  ),
   event(8, "handoff", { reason: "caller_request" }),
   event(9, "call_ended", {}),
 ];
@@ -47,24 +74,44 @@ describe("replaying a call", () => {
     renderApp("/calls/call-1");
 
     const replay = await screen.findByRole("list", { name: "Call events" });
-    expect(screen.getByRole("heading", { name: "+919876543210" })).toBeInTheDocument();
-    expect(within(replay).getByText("I have 11 AM tomorrow. Shall I book it?")).toBeInTheDocument();
-    expect(within(replay).getByText("Handed to staff: Caller asked for a person")).toBeInTheDocument();
-    expect(within(replay).getByText(/talked over the receptionist after hearing “I have 11”/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "+919876543210" }),
+    ).toBeInTheDocument();
+    expect(
+      within(replay).getByText("I have 11 AM tomorrow. Shall I book it?"),
+    ).toBeInTheDocument();
+    expect(
+      within(replay).getByText("Handed to staff: Caller asked for a person"),
+    ).toBeInTheDocument();
+    expect(
+      within(replay).getByText(
+        /talked over the receptionist after hearing “I have 11”/,
+      ),
+    ).toBeInTheDocument();
     expect(within(replay).queryByText(/Asked the calendar/)).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Show technical detail" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show technical detail" }),
+    );
 
-    expect(within(replay).getByText("Asked the calendar: Check availability")).toBeInTheDocument();
-    expect(within(replay).getByText(/Reply started 2.3 s after the caller stopped/)).toBeInTheDocument();
-    expect(within(replay).getByText(/The caller didn't hear this reply/)).toBeInTheDocument();
+    expect(
+      within(replay).getByText("Asked the calendar: Check availability"),
+    ).toBeInTheDocument();
+    expect(
+      within(replay).getByText(/Reply started 2.3 s after the caller stopped/),
+    ).toBeInTheDocument();
+    expect(
+      within(replay).getByText(/The caller didn't hear this reply/),
+    ).toBeInTheDocument();
   });
 
   it("shows what callers said as text, never as page content", async () => {
     managerApi();
     const { container } = renderApp("/calls/call-1");
 
-    expect(await screen.findByText(/<script>alert\(1\)<\/script>/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/<script>alert\(1\)<\/script>/),
+    ).toBeInTheDocument();
     expect(container.querySelector("script")).toBeNull();
   });
 });
@@ -73,7 +120,10 @@ describe("the handoff queue", () => {
   it("lets a manager claim a waiting caller and mark it done", async () => {
     const api = managerApi({
       "GET /api/v1/handoffs": [handoff()],
-      "POST /api/v1/handoffs/h-1/claim": handoff({ status: "claimed", assigned_user_id: "u-1" }),
+      "POST /api/v1/handoffs/h-1/claim": handoff({
+        status: "claimed",
+        assigned_user_id: "u-1",
+      }),
       "POST /api/v1/handoffs/h-1/resolve": handoff({ status: "resolved" }),
     });
     renderApp("/handoffs");
@@ -87,12 +137,19 @@ describe("the handoff queue", () => {
       expect(api.calls("POST", "/api/v1/handoffs/h-1/claim")).toHaveLength(1);
     });
 
-    await userEvent.click(within(list).getByRole("button", { name: "Mark as done" }));
+    await userEvent.click(
+      within(list).getByRole("button", { name: "Mark as done" }),
+    );
     const dialog = screen.getByRole("dialog", { name: "Mark as done" });
-    await userEvent.type(within(dialog).getByLabelText("What happened? (optional)"), "Booked an emergency slot");
+    await userEvent.type(
+      within(dialog).getByLabelText("What happened? (optional)"),
+      "Booked an emergency slot",
+    );
     await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => {
-      expect(api.calls("POST", "/api/v1/handoffs/h-1/resolve")[0]?.body).toEqual({
+      expect(
+        api.calls("POST", "/api/v1/handoffs/h-1/resolve")[0]?.body,
+      ).toEqual({
         notes: "Booked an emergency slot",
       });
     });
@@ -107,28 +164,51 @@ describe("change requests", () => {
       "GET /api/v1/staff": [],
       "GET /api/v1/services": [],
       "GET /api/v1/booking-change-requests": [changeRequest()],
-      "POST /api/v1/booking-change-requests/cr-1/approve": changeRequest({ status: "approved" }),
+      "POST /api/v1/booking-change-requests/cr-1/approve": changeRequest({
+        status: "approved",
+      }),
     });
     renderApp("/requests");
 
     const list = await screen.findByRole("list", { name: "Change requests" });
     expect(list).toHaveTextContent("Move Asha Verma's");
-    expect(list).toHaveTextContent("Booked for Tue, Nov 10, 10:00 AM → Tue, Nov 10, 12:00 PM");
+    expect(list).toHaveTextContent(
+      "Booked for Tue, Nov 10, 10:00 AM → Tue, Nov 10, 12:00 PM",
+    );
     expect(list).toHaveTextContent("“Clinic training”");
 
-    await userEvent.click(within(list).getByRole("button", { name: "Approve" }));
-    const dialog = screen.getByRole("dialog", { name: "Approve this request?" });
-    await userEvent.type(within(dialog).getByLabelText("Note for the staff member (optional)"), "Fine");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await userEvent.click(
+      within(list).getByRole("button", { name: "Approve" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Approve this request?",
+    });
+    await userEvent.type(
+      within(dialog).getByLabelText("Note for the staff member (optional)"),
+      "Fine",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Approve" }),
+    );
 
     await waitFor(() => {
-      expect(api.calls("POST", "/api/v1/booking-change-requests/cr-1/approve")[0]?.body).toEqual({ note: "Fine" });
+      expect(
+        api.calls("POST", "/api/v1/booking-change-requests/cr-1/approve")[0]
+          ?.body,
+      ).toEqual({ note: "Fine" });
     });
   });
 });
 
 const LISTED = [
-  { ...CALL, caller_name: "Asha Verma", booked: 1, moved: 0, cancelled: 0, handed_off: false },
+  {
+    ...CALL,
+    caller_name: "Asha Verma",
+    booked: 1,
+    moved: 0,
+    cancelled: 0,
+    handed_off: false,
+  },
   {
     ...CALL,
     id: "call-2",

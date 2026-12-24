@@ -1,11 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 
 from receptionist.core.deps import (
     OWNER_ONLY,
     PrincipalDep,
     SessionDep,
+    SessionFactoryDep,
     SettingsDep,
     TenantSessionDep,
 )
@@ -13,6 +14,7 @@ from receptionist.modules.tenancy import service
 from receptionist.modules.tenancy.schemas import (
     LoginRequest,
     MeRead,
+    SignupRequest,
     TenantRead,
     TenantUpdate,
     TokenResponse,
@@ -32,6 +34,13 @@ TenancyServiceDep = Annotated[TenancyService, Depends(_tenancy_service)]
 @router.post("/auth/login")
 async def login(request: LoginRequest, session: SessionDep, settings: SettingsDep) -> TokenResponse:
     return await service.login(session, request, settings)
+
+
+@router.post("/auth/signup", status_code=status.HTTP_201_CREATED)
+async def signup(
+    request: SignupRequest, sessions: SessionFactoryDep, settings: SettingsDep
+) -> TokenResponse:
+    return await service.signup(sessions, request, settings)
 
 
 @router.get("/auth/me")

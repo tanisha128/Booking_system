@@ -2,7 +2,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { Suspense, lazy } from "react";
 import type { ReactNode } from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import {
+  BrowserRouter,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router";
 
 import { createQueryClient } from "./api/queryClient";
 import { AuthProvider } from "./auth/AuthProvider";
@@ -14,17 +21,28 @@ import { CallDetailPage } from "./pages/CallDetailPage";
 import { CallsPage } from "./pages/CallsPage";
 import { ChangeRequestsPage } from "./pages/ChangeRequestsPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
+import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SignupPage } from "./pages/SignupPage";
+import { TestCallPage } from "./pages/TestCallPage";
 
 // The charts library is most of the bundle and only the overview uses it, so staff, who
 // never see the overview, never download it.
 const OverviewPage = lazy(() =>
-  import("./pages/OverviewPage").then((module) => ({ default: module.OverviewPage })),
+  import("./pages/OverviewPage").then((module) => ({
+    default: module.OverviewPage,
+  })),
 );
 
 /** Everything the app needs around it. Tests use this with their own router. */
-export function Providers({ client, children }: { client: QueryClient; children: ReactNode }) {
+export function Providers({
+  client,
+  children,
+}: {
+  client: QueryClient;
+  children: ReactNode;
+}) {
   return (
     <QueryClientProvider client={client}>
       <AuthProvider>{children}</AuthProvider>
@@ -36,9 +54,18 @@ function RequireLogin() {
   const { state } = useAuth();
   const location = useLocation();
   if (state.status === "signed-out") {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+    // Visitors who are not signed in see what the product is; any other page asks for a login.
+    if (location.pathname === "/") return <LandingPage />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location.pathname + location.search }}
+      />
+    );
   }
-  if (state.status === "loading") return <Loading label="Loading your clinic…" />;
+  if (state.status === "loading")
+    return <Loading label="Loading your clinic…" />;
   if (state.status === "unreachable") {
     return (
       <div className="mx-auto max-w-md p-6">
@@ -86,6 +113,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
       <Route element={<RequireLogin />}>
         <Route index element={<Home />} />
         <Route path="bookings" element={<BookingsPage />} />
@@ -95,6 +123,7 @@ export function AppRoutes() {
           <Route path="calls" element={<CallsPage />} />
           <Route path="calls/:callId" element={<CallDetailPage />} />
           <Route path="handoffs" element={<HandoffsPage />} />
+          <Route path="test-call" element={<TestCallPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

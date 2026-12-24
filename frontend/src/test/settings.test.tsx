@@ -28,13 +28,24 @@ describe("settings", () => {
     renderApp("/settings/hours");
 
     const tabs = await screen.findByRole("navigation", { name: "Settings" });
-    expect(within(tabs).getByRole("link", { name: "Hours" })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs).getByRole("link", { name: "Hours" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     await userEvent.click(within(tabs).getByRole("link", { name: "Staff" }));
 
-    expect(await screen.findByRole("list", { name: "Staff" })).toHaveTextContent("Dr. Iyer");
-    expect(within(tabs).getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/settings/staff");
-    expect(within(tabs).getByRole("link", { name: "Staff" })).toHaveAttribute("aria-current", "page");
+    expect(
+      await screen.findByRole("list", { name: "Staff" }),
+    ).toHaveTextContent("Dr. Iyer");
+    expect(within(tabs).getByRole("link", { name: "Staff" })).toHaveAttribute(
+      "href",
+      "/settings/staff",
+    );
+    expect(within(tabs).getByRole("link", { name: "Staff" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("saves a staff member's week as edited", async () => {
@@ -44,7 +55,9 @@ describe("settings", () => {
     const week = await screen.findByRole("list", { name: "Weekly hours" });
     const sunday = within(week).getAllByRole("listitem")[6] as HTMLElement;
     expect(sunday).toHaveTextContent("Closed");
-    await userEvent.click(within(sunday).getByRole("button", { name: "Add shift" }));
+    await userEvent.click(
+      within(sunday).getByRole("button", { name: "Add shift" }),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Save hours" }));
 
     await waitFor(() => {
@@ -58,7 +71,10 @@ describe("settings", () => {
   });
 
   it("shows managers the clinic details without letting them change them", async () => {
-    fakeApi({ "GET /api/v1/auth/me": meAs("manager"), "GET /api/v1/handoffs": [] });
+    fakeApi({
+      "GET /api/v1/auth/me": meAs("manager"),
+      "GET /api/v1/handoffs": [],
+    });
     renderApp("/settings");
 
     expect(await screen.findByLabelText("Name")).toBeDisabled();

@@ -40,6 +40,19 @@ class TenantUpdate(RequestModel):
     timezone: TimeZoneName | None = None
 
 
+# The same rule as the operator command: long beats clever.
+MIN_PASSWORD_LENGTH = 12
+
+
+class SignupRequest(RequestModel):
+    """A clinic signing itself up: it gets its own space and becomes its first owner."""
+
+    clinic_name: str = Field(min_length=1, max_length=200)
+    email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=1024)
+    timezone: TimeZoneName = "Asia/Kolkata"
+
+
 class LoginRequest(RequestModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=1024)

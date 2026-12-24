@@ -233,3 +233,67 @@ async def test_only_the_expected_functions_bypass_rls(
         "expire_slot_holds",
         "resolve_tenant_by_phone_number",
     }
+
+
+# --- Signing up -------------------------------------------------------------------
+
+SIGNUP = "/api/v1/auth/signup"
+
+
+async def test_signup_makes_a_clinic_and_signs_its_owner_in(api: httpx2.AsyncClient) -> None:
+    email = _email()
+
+    response = await api.post(
+        SIGNUP,
+        json={
+            "clinic_name": "  Green Leaf Clinic ",
+            "email": email.upper(),
+            "password": PASSWORD,
+            "timezone": "Asia/Kolkata",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["role"] == "owner"
+    me = await api.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"}
+    )
+    assert me.json()["email"] == email
+    assert me.json()["tenant"]["name"] == "Green Leaf Clinic"
+    login = await api.post(LOGIN, json={"email": email, "password": PASSWORD})
+    assert login.json()["tenant_id"] == body["tenant_id"]
+
+
+async def test_signup_refuses_an_email_already_in_use(
+    api: httpx2.AsyncClient, app_sessions: Sessions
+) -> None:
+    email = _email()
+    await _tenant_with_owner(app_sessions, email)
+
+    response = await api.post(
+        SIGNUP, json={"clinic_name": "Second", "email": email, "password": PASSWORD}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["message"] == "That email is already registered."
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"password": "short"},
+        {"email": "not-an-email"},
+        {"clinic_name": ""},
+        {"timezone": "Mars/Olympus"},
+    ],
+    ids=["short-password", "bad-email", "no-name", "bad-timezone"],
+)
+async def test_signup_checks_what_it_is_given(
+    changes: dict[str, str], api: httpx2.AsyncClient
+) -> None:
+    body = {"clinic_name": "Clinic", "email": _email(), "password": PASSWORD, **changes}
+
+    response = await api.post(SIGNUP, json=body)
+
+    assert response.status_code == 422

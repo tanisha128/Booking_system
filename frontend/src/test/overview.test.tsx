@@ -47,19 +47,31 @@ describe("the overview", () => {
     overviewApi();
     renderApp("/");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Show as table, calls per day" }));
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Show as table, calls per day",
+      }),
+    );
 
-    const table = screen.getByRole("table", { name: "Calls, bookings and handoffs per day" });
+    const table = screen.getByRole("table", {
+      name: "Calls, bookings and handoffs per day",
+    });
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(8); // a header and seven days, quiet ones included
     expect(rows[3]).toHaveTextContent(/Thu, Nov 5\s*4\s*3\s*0/);
   });
 
   it("shows why calls went to staff as a pie, with each share written out", async () => {
-    overviewApi(summary({ handoffs_by_reason: { caller_request: 2, medical: 1, urgent: 1 } }));
+    overviewApi(
+      summary({
+        handoffs_by_reason: { caller_request: 2, medical: 1, urgent: 1 },
+      }),
+    );
     renderApp("/");
 
-    const list = await screen.findByRole("list", { name: "Handoffs by reason" });
+    const list = await screen.findByRole("list", {
+      name: "Handoffs by reason",
+    });
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Caller asked for a person250%",
@@ -67,9 +79,15 @@ describe("the overview", () => {
     ]);
     expect(screen.getByText("4")).toBeInTheDocument(); // the total, in the middle
 
-    await userEvent.click(screen.getByRole("button", { name: "Show as table, handoff reasons" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show as table, handoff reasons" }),
+    );
     const table = screen.getByRole("table", { name: "Handoffs per reason" });
-    expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .map((row) => row.textContent),
+    ).toEqual([
       "ReasonCalls",
       "Caller asked for a person2",
       "Medical question1",
@@ -79,11 +97,21 @@ describe("the overview", () => {
 
   it("says so when there were no calls", async () => {
     overviewApi(
-      summary({ calls: 0, completed_calls: 0, handed_off_calls: 0, handoff_rate: null, handoffs_by_reason: {} }),
+      summary({
+        calls: 0,
+        completed_calls: 0,
+        handed_off_calls: 0,
+        handoff_rate: null,
+        handoffs_by_reason: {},
+      }),
     );
     renderApp("/");
 
-    expect(await screen.findByText("No calls in this period.")).toBeInTheDocument();
-    expect(screen.getByText("No calls were handed to staff.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No calls in this period."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("No calls were handed to staff."),
+    ).toBeInTheDocument();
   });
 });

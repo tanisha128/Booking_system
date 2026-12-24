@@ -34,6 +34,18 @@ export function login(email: string, password: string) {
   return unwrap(api.POST("/api/v1/auth/login", { body: { email, password } }));
 }
 
+export interface Signup {
+  clinic_name: string;
+  email: string;
+  password: string;
+  timezone: string;
+}
+
+/** Makes a new clinic with its owner, and signs that owner in. */
+export function signup(body: Signup) {
+  return unwrap(api.POST("/api/v1/auth/signup", { body }));
+}
+
 // --- The clinic -----------------------------------------------------------------------
 
 export function useStaff() {
@@ -55,7 +67,8 @@ export function useServices() {
 export function useUpdateTenant() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TenantUpdate) => unwrap(api.PATCH("/api/v1/tenant", { body })),
+    mutationFn: (body: TenantUpdate) =>
+      unwrap(api.PATCH("/api/v1/tenant", { body })),
     onSuccess: () => client.invalidateQueries({ queryKey: ["me"] }),
   });
 }
@@ -64,7 +77,9 @@ export function useCreateStaff() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (displayName: string) =>
-      unwrap(api.POST("/api/v1/staff", { body: { display_name: displayName } })),
+      unwrap(
+        api.POST("/api/v1/staff", { body: { display_name: displayName } }),
+      ),
     onSuccess: () => client.invalidateQueries({ queryKey: ["staff"] }),
   });
 }
@@ -74,7 +89,10 @@ export function useUpdateStaff() {
   return useMutation({
     mutationFn: ({ id, changes }: { id: string; changes: StaffUpdate }) =>
       unwrap(
-        api.PATCH("/api/v1/staff/{staff_id}", { params: { path: { staff_id: id } }, body: changes }),
+        api.PATCH("/api/v1/staff/{staff_id}", {
+          params: { path: { staff_id: id } },
+          body: changes,
+        }),
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: ["staff"] }),
   });
@@ -124,7 +142,9 @@ export function useHours(staffId: string | undefined) {
     queryKey: ["hours", staffId],
     queryFn: () =>
       unwrap(
-        api.GET("/api/v1/hours/{staff_id}", { params: { path: { staff_id: staffId ?? "" } } }),
+        api.GET("/api/v1/hours/{staff_id}", {
+          params: { path: { staff_id: staffId ?? "" } },
+        }),
       ),
     enabled: staffId !== undefined,
   });
@@ -184,7 +204,13 @@ export function useAddTimeOff() {
 export function useDeleteTimeOff() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ staffId, timeOffId }: { staffId: string; timeOffId: string }) =>
+    mutationFn: ({
+      staffId,
+      timeOffId,
+    }: {
+      staffId: string;
+      timeOffId: string;
+    }) =>
       unwrap(
         api.DELETE("/api/v1/hours/{staff_id}/time-off/{time_off_id}", {
           params: { path: { staff_id: staffId, time_off_id: timeOffId } },
@@ -237,7 +263,12 @@ export function useAvailability(query: {
       unwrap(
         api.GET("/api/v1/availability", {
           params: {
-            query: { service_id: serviceId ?? "", day, days, staff_id: staffId ?? null },
+            query: {
+              service_id: serviceId ?? "",
+              day,
+              days,
+              staff_id: staffId ?? null,
+            },
           },
         }),
       ),
@@ -259,7 +290,13 @@ function useRefreshBookings() {
 export function useCreateBooking() {
   const refresh = useRefreshBookings();
   return useMutation({
-    mutationFn: ({ body, idempotencyKey }: { body: BookingCreate; idempotencyKey: string }) =>
+    mutationFn: ({
+      body,
+      idempotencyKey,
+    }: {
+      body: BookingCreate;
+      idempotencyKey: string;
+    }) =>
       unwrap(
         api.POST("/api/v1/bookings", {
           params: { header: { "Idempotency-Key": idempotencyKey } },
@@ -273,7 +310,15 @@ export function useCreateBooking() {
 export function useRescheduleBooking() {
   const refresh = useRefreshBookings();
   return useMutation({
-    mutationFn: ({ id, start, staffId }: { id: string; start: string; staffId?: string }) =>
+    mutationFn: ({
+      id,
+      start,
+      staffId,
+    }: {
+      id: string;
+      start: string;
+      staffId?: string;
+    }) =>
       unwrap(
         api.POST("/api/v1/bookings/{booking_id}/reschedule", {
           params: { path: { booking_id: id } },
@@ -289,7 +334,9 @@ export function useCancelBooking() {
   return useMutation({
     mutationFn: (id: string) =>
       unwrap(
-        api.POST("/api/v1/bookings/{booking_id}/cancel", { params: { path: { booking_id: id } } }),
+        api.POST("/api/v1/bookings/{booking_id}/cancel", {
+          params: { path: { booking_id: id } },
+        }),
       ),
     onSuccess: refresh,
   });
@@ -312,7 +359,13 @@ export function useChangeRequests(status?: ChangeRequestStatus) {
 export function useRequestChange() {
   const refresh = useRefreshBookings();
   return useMutation({
-    mutationFn: ({ bookingId, body }: { bookingId: string; body: ChangeRequestCreate }) =>
+    mutationFn: ({
+      bookingId,
+      body,
+    }: {
+      bookingId: string;
+      body: ChangeRequestCreate;
+    }) =>
       unwrap(
         api.POST("/api/v1/bookings/{booking_id}/change-requests", {
           params: { path: { booking_id: bookingId } },
@@ -358,7 +411,9 @@ export function useCalls(window: { start: string; end: string }) {
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/calls", {
-          params: { query: { start: window.start, end: window.end, limit: 500 } },
+          params: {
+            query: { start: window.start, end: window.end, limit: 500 },
+          },
         }),
       ),
     placeholderData: (previous) => previous,
@@ -369,7 +424,11 @@ export function useCall(id: string) {
   return useQuery({
     queryKey: ["calls", "one", id],
     queryFn: () =>
-      unwrap(api.GET("/api/v1/calls/{call_id}", { params: { path: { call_id: id } } })),
+      unwrap(
+        api.GET("/api/v1/calls/{call_id}", {
+          params: { path: { call_id: id } },
+        }),
+      ),
   });
 }
 
@@ -377,7 +436,11 @@ export function useCallEvents(id: string) {
   return useQuery({
     queryKey: ["calls", "events", id],
     queryFn: () =>
-      unwrap(api.GET("/api/v1/calls/{call_id}/events", { params: { path: { call_id: id } } })),
+      unwrap(
+        api.GET("/api/v1/calls/{call_id}/events", {
+          params: { path: { call_id: id } },
+        }),
+      ),
   });
 }
 
@@ -386,7 +449,9 @@ export function useHandoffs(status?: HandoffStatus) {
     queryKey: ["handoffs", status],
     queryFn: () =>
       unwrap(
-        api.GET("/api/v1/handoffs", { params: { query: { status: status ?? null, limit: 200 } } }),
+        api.GET("/api/v1/handoffs", {
+          params: { query: { status: status ?? null, limit: 200 } },
+        }),
       ),
     // People waiting on the phone: keep the queue fresh without a reload.
     refetchInterval: 15_000,
@@ -398,7 +463,9 @@ export function useClaimHandoff() {
   return useMutation({
     mutationFn: (id: string) =>
       unwrap(
-        api.POST("/api/v1/handoffs/{handoff_id}/claim", { params: { path: { handoff_id: id } } }),
+        api.POST("/api/v1/handoffs/{handoff_id}/claim", {
+          params: { path: { handoff_id: id } },
+        }),
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: ["handoffs"] }),
   });
@@ -424,7 +491,9 @@ export function useSummary(window: { start: string; end: string }) {
   return useQuery({
     queryKey: ["summary", window],
     queryFn: () =>
-      unwrap(api.GET("/api/v1/analytics/summary", { params: { query: window } })),
+      unwrap(
+        api.GET("/api/v1/analytics/summary", { params: { query: window } }),
+      ),
     placeholderData: (previous) => previous,
   });
 }

@@ -1,9 +1,32 @@
 /** Made-up records for tests. Times are in Kolkata, the test clinic's zone (UTC+05:30). */
-import type { Booking, CallEvent, ChangeRequest, Handoff, Service, Staff, Summary } from "../api/types";
+import type {
+  Booking,
+  CallEvent,
+  ChangeRequest,
+  Handoff,
+  Service,
+  Staff,
+  Summary,
+} from "../api/types";
 
-export const DR_RAO: Staff = { id: "s-rao", display_name: "Dr. Rao", is_active: true, service_ids: ["svc-clean"] };
-export const DR_IYER: Staff = { id: "s-iyer", display_name: "Dr. Iyer", is_active: true, service_ids: ["svc-clean"] };
-export const CLEANING: Service = { id: "svc-clean", name: "Cleaning", duration_minutes: 30, is_active: true };
+export const DR_RAO: Staff = {
+  id: "s-rao",
+  display_name: "Dr. Rao",
+  is_active: true,
+  service_ids: ["svc-clean"],
+};
+export const DR_IYER: Staff = {
+  id: "s-iyer",
+  display_name: "Dr. Iyer",
+  is_active: true,
+  service_ids: ["svc-clean"],
+};
+export const CLEANING: Service = {
+  id: "svc-clean",
+  name: "Cleaning",
+  duration_minutes: 30,
+  is_active: true,
+};
 
 export function booking(overrides: Partial<Booking> = {}): Booking {
   return {
@@ -62,8 +85,19 @@ export function summary(overrides: Partial<Summary> = {}): Summary {
   };
 }
 
-export function event(seq: number, type: CallEvent["type"], payload: Record<string, unknown>, latency_ms: number | null = null): CallEvent {
-  return { seq, type, payload, latency_ms, occurred_at: `2026-11-09T04:30:${String(seq).padStart(2, "0")}Z` };
+export function event(
+  seq: number,
+  type: CallEvent["type"],
+  payload: Record<string, unknown>,
+  latency_ms: number | null = null,
+): CallEvent {
+  return {
+    seq,
+    type,
+    payload,
+    latency_ms,
+    occurred_at: `2026-11-09T04:30:${String(seq).padStart(2, "0")}Z`,
+  };
 }
 
 export function handoff(overrides: Partial<Handoff> = {}): Handoff {
@@ -81,7 +115,9 @@ export function handoff(overrides: Partial<Handoff> = {}): Handoff {
   };
 }
 
-export function changeRequest(overrides: Partial<ChangeRequest> = {}): ChangeRequest {
+export function changeRequest(
+  overrides: Partial<ChangeRequest> = {},
+): ChangeRequest {
   return {
     id: "cr-1",
     booking_id: "b-1",

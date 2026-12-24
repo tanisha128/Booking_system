@@ -25,28 +25,45 @@ export function SlotPicker({
   onSelect: (slot: Slot) => void;
 }) {
   const availability = useAvailability({ serviceId, day, staffId });
-  if (serviceId === undefined) return <p className="text-sm text-ink-2">Choose a service first.</p>;
+  if (serviceId === undefined)
+    return <p className="text-sm text-ink-2">Choose a service first.</p>;
   if (availability.isPending) return <Loading label="Finding free times…" />;
   if (availability.isError) {
-    return <ErrorNotice error={availability.error} retry={() => void availability.refetch()} />;
+    return (
+      <ErrorNotice
+        error={availability.error}
+        retry={() => void availability.refetch()}
+      />
+    );
   }
   const slots = availability.data.slots;
-  if (slots.length === 0) return <Empty>No free times on {formatDay(day)}.</Empty>;
+  if (slots.length === 0)
+    return <Empty>No free times on {formatDay(day)}.</Empty>;
 
-  const nameOf = (id: string) => staff.find((member) => member.id === id)?.display_name ?? "Staff";
-  const showWho = staffId === undefined && new Set(slots.map((slot) => slot.staff_id)).size > 1;
+  const nameOf = (id: string) =>
+    staff.find((member) => member.id === id)?.display_name ?? "Staff";
+  const showWho =
+    staffId === undefined &&
+    new Set(slots.map((slot) => slot.staff_id)).size > 1;
 
   return (
-    <div role="group" aria-label={`Free times on ${formatDay(day)}`} className="flex max-h-56 flex-wrap gap-2 overflow-y-auto">
+    <div
+      role="group"
+      aria-label={`Free times on ${formatDay(day)}`}
+      className="flex max-h-56 flex-wrap gap-2 overflow-y-auto"
+    >
       {slots.map((slot) => {
-        const isSelected = selected?.start === slot.start && selected.staff_id === slot.staff_id;
+        const isSelected =
+          selected?.start === slot.start && selected.staff_id === slot.staff_id;
         const time = formatTime(slot.start, zone);
         return (
           <button
             key={`${slot.staff_id}-${slot.start}`}
             type="button"
             aria-pressed={isSelected}
-            aria-label={showWho ? `${time} with ${nameOf(slot.staff_id)}` : time}
+            aria-label={
+              showWho ? `${time} with ${nameOf(slot.staff_id)}` : time
+            }
             onClick={() => {
               onSelect(slot);
             }}
@@ -57,7 +74,9 @@ export function SlotPicker({
             }`}
           >
             {time}
-            {showWho && <span className="opacity-80"> · {nameOf(slot.staff_id)}</span>}
+            {showWho && (
+              <span className="opacity-80"> · {nameOf(slot.staff_id)}</span>
+            )}
           </button>
         );
       })}

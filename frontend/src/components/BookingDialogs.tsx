@@ -14,10 +14,18 @@ import { SlotPicker } from "./SlotPicker";
 import { Button, Dialog, ErrorNotice, Field, Select, TextInput } from "./ui";
 
 function nameOf(staff: Staff[], id: string): string {
-  return staff.find((member) => member.id === id)?.display_name ?? "Unknown staff";
+  return (
+    staff.find((member) => member.id === id)?.display_name ?? "Unknown staff"
+  );
 }
 
-function DayInput({ day, onChange }: { day: string; onChange: (day: string) => void }) {
+function DayInput({
+  day,
+  onChange,
+}: {
+  day: string;
+  onChange: (day: string) => void;
+}) {
   return (
     <Field label="Day">
       {(id) => (
@@ -94,7 +102,9 @@ export function NewBookingDialog({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const create = useCreateBooking();
 
-  const offered = staff.filter((member) => member.is_active && member.service_ids.includes(serviceId));
+  const offered = staff.filter(
+    (member) => member.is_active && member.service_ids.includes(serviceId),
+  );
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -104,7 +114,9 @@ export function NewBookingDialog({
       return;
     }
     if (normalized === null) {
-      setProblem("Enter the phone number with its country code, for example +91 98765 43210.");
+      setProblem(
+        "Enter the phone number with its country code, for example +91 98765 43210.",
+      );
       return;
     }
     setProblem(null);
@@ -115,7 +127,10 @@ export function NewBookingDialog({
           service_id: serviceId,
           staff_id: slot.staff_id,
           start: slot.start,
-          customer: { phone: normalized, name: name.trim() === "" ? null : name.trim() },
+          customer: {
+            phone: normalized,
+            name: name.trim() === "" ? null : name.trim(),
+          },
           notes: notes.trim() === "" ? null : notes.trim(),
         },
       },
@@ -230,10 +245,13 @@ export function NewBookingDialog({
 }
 
 function BookingSummary({ booking, zone, services, staff }: BookingContext) {
-  const service = services.find((item) => item.id === booking.service_id)?.name ?? "Service";
+  const service =
+    services.find((item) => item.id === booking.service_id)?.name ?? "Service";
   return (
     <p className="mb-4 rounded-md bg-sunken px-3 py-2 text-sm">
-      <span className="font-medium">{booking.customer_name ?? booking.customer_phone}</span>
+      <span className="font-medium">
+        {booking.customer_name ?? booking.customer_phone}
+      </span>
       {" · "}
       {service} with {nameOf(staff, booking.staff_id)}
       <br />
@@ -260,7 +278,8 @@ export function MoveDialog({
   const [slot, setSlot] = useState<Slot | null>(null);
   const move = useRescheduleBooking();
   const offered = staff.filter(
-    (member) => member.is_active && member.service_ids.includes(booking.service_id),
+    (member) =>
+      member.is_active && member.service_ids.includes(booking.service_id),
   );
 
   return (
@@ -307,7 +326,9 @@ export function MoveDialog({
               );
             }}
           >
-            {slot === null ? "Choose a time" : `Move to ${formatDateTime(slot.start, zone)}`}
+            {slot === null
+              ? "Choose a time"
+              : `Move to ${formatDateTime(slot.start, zone)}`}
           </Button>
         </div>
       </div>
@@ -315,14 +336,17 @@ export function MoveDialog({
   );
 }
 
-export function CancelDialog({ onClose, ...context }: BookingContext & { onClose: () => void }) {
+export function CancelDialog({
+  onClose,
+  ...context
+}: BookingContext & { onClose: () => void }) {
   const cancel = useCancelBooking();
   return (
     <Dialog title="Cancel booking?" onClose={onClose}>
       <BookingSummary {...context} />
       <p className="mb-4 text-sm text-ink-2">
-        The time becomes free for other callers. No message is sent to the customer, so let them
-        know.
+        The time becomes free for other callers. No message is sent to the
+        customer, so let them know.
       </p>
       {cancel.isError && <ErrorNotice error={cancel.error} />}
       <div className="flex justify-end gap-2">
@@ -425,14 +449,19 @@ export function RequestChangeDialog({
               );
             }}
           >
-            {kind === "cancel" ? "Ask to cancel" : slot === null ? "Choose a time" : "Ask to move"}
+            {kind === "cancel"
+              ? "Ask to cancel"
+              : slot === null
+                ? "Choose a time"
+                : "Ask to move"}
           </Button>
         </div>
         <p className="text-xs text-muted">
           {kind === "reschedule" && slot !== null
             ? `Asking to move it to ${formatDateTime(slot.start, zone)}. `
             : ""}
-          Nothing changes until an owner or manager approves. Viewing {formatDay(day)}.
+          Nothing changes until an owner or manager approves. Viewing{" "}
+          {formatDay(day)}.
         </p>
       </div>
     </Dialog>

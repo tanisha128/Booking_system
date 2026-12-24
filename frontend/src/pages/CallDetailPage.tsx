@@ -5,6 +5,7 @@ import { useCall, useCallEvents } from "../api/queries";
 import type { CallEvent } from "../api/types";
 import { useSignedIn } from "../auth/session";
 import { CallStatusBadge } from "../components/CallStatusBadge";
+import { Bubble, Note } from "../components/Conversation";
 import { Badge, Button, Card, ErrorNotice, Loading, PageHeader } from "../components/ui";
 import { callSeconds } from "../lib/calls";
 import { formatMs, formatSeconds, handoffReason, humanize } from "../lib/format";
@@ -30,25 +31,6 @@ function Details({ data }: { data: unknown }) {
       </pre>
     </details>
   );
-}
-
-function Bubble({ who, children, mine }: { who: string; children: string; mine: boolean }) {
-  return (
-    <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-      <div
-        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
-          mine ? "bg-accent text-accent-ink" : "bg-sunken text-ink"
-        }`}
-      >
-        <p className="mb-0.5 text-xs opacity-80">{who}</p>
-        <p className="whitespace-pre-wrap">{children}</p>
-      </div>
-    </div>
-  );
-}
-
-function Note({ children, tone = "text-ink-2" }: { children: React.ReactNode; tone?: string }) {
-  return <div className={`text-center text-xs ${tone}`}>{children}</div>;
 }
 
 /** One line of the replay. Payloads are shown as text, never as markup. */
