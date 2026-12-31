@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -25,6 +26,8 @@ from receptionist.core.idempotency import claim_key, request_fingerprint, store_
 from receptionist.modules.catalog.service import CatalogService
 from receptionist.modules.customers.schemas import CustomerInput
 from receptionist.modules.customers.service import CustomerService
+from receptionist.modules.messaging.models import MessageKind
+from receptionist.modules.messaging.service import MessagingService
 from receptionist.modules.scheduling.models import (
     Booking,
     BookingChangeRequest,
@@ -61,6 +64,8 @@ from receptionist.modules.scheduling.slots import Interval, free_slot_starts, sh
 from receptionist.modules.tenancy.service import TenancyService
 
 MAX_LISTING_WINDOW = timedelta(days=62)
+# How far ahead "back on <day>" looks; past it, a caller only hears that the staff member is away.
+AWAY_LOOKAHEAD_DAYS = 28
 SLOT_HOLD_TTL = timedelta(minutes=2)
 
 _CREATE_SCOPE = "booking.create"
@@ -71,6 +76,18 @@ _CONFIRM_HOLD_SCOPE = "booking.confirm_hold"
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class Away:
+    """A staff member on leave all day: the first day after it they work again, if soon."""
+
+    back_on: date | None
+
+
+def _interval_of(row: TimeOff) -> Interval:
+    read = TimeOffRead.from_model(row)
+    return Interval(read.start, read.end)
 
 
 async def sweep_expired_holds(session: AsyncSession) -> int:
@@ -92,6 +109,8 @@ class SchedulingService:
         self._catalog = CatalogService(session, tenant_id)
         self._customers = CustomerService(session, tenant_id)
         self._tenancy = TenancyService(session, tenant_id)
+        # The patient's text is queued in the same transaction as the change it is about.
+        self._messages = MessagingService(session, tenant_id, now)
 
     # --- Working hours and time off -------------------------------------------
 
@@ -126,6 +145,58 @@ class SchedulingService:
         )
         await self._repository.add_time_off(row)
         return TimeOffRead.from_model(row)
+
+    async def time_off_between(
+        self, start: datetime, end: datetime, *, staff_id: uuid.UUID | None = None
+    ) -> list[TimeOffRead]:
+        """Everyone's time off that touches [start, end): what a calendar of those days shows."""
+        if end <= start:
+            raise InvalidRequestError("end must be after start.")
+        if end - start > MAX_LISTING_WINDOW:
+            raise InvalidRequestError(f"The window cannot exceed {MAX_LISTING_WINDOW.days} days.")
+        rows = await self._repository.time_off_overlapping(start, end, staff_id)
+        return [TimeOffRead.from_model(row) for row in rows]
+
+    async def away_on(self, staff_id: uuid.UUID, day: date) -> Away | None:
+        """Whether time off takes up all of a staff member's working hours on `day`.
+
+        None when they work that day, even partly, or don't work that day anyway (then the
+        clinic is simply closed for them, which isn't being away).
+        """
+        timezone = await self._tenancy.timezone()
+        rows = await self._repository.shifts_for([staff_id])
+
+        def shifts_on(when: date) -> list[Interval]:
+            return [
+                shift_on_day(when, row.start_time, row.end_time, timezone)
+                for row in rows
+                if row.weekday == when.isoweekday()
+            ]
+
+        todays = shifts_on(day)
+        if not todays:
+            return None
+        horizon = day + timedelta(days=AWAY_LOOKAHEAD_DAYS + 1)
+        leave = [
+            _interval_of(row)
+            for row in await self._repository.time_off_overlapping(
+                min(shift.start for shift in todays),
+                datetime.combine(horizon, time(), timezone).astimezone(UTC),
+                staff_id,
+            )
+        ]
+
+        def off(shift: Interval) -> bool:
+            return any(away.contains(shift) for away in leave)
+
+        if not all(off(shift) for shift in todays):
+            return None
+        for offset in range(1, AWAY_LOOKAHEAD_DAYS + 1):
+            later = day + timedelta(days=offset)
+            working = shifts_on(later)
+            if working and not all(off(shift) for shift in working):
+                return Away(back_on=later)
+        return Away(back_on=None)
 
     async def remove_time_off(self, staff_id: uuid.UUID, time_off_id: uuid.UUID) -> None:
         if not await self._repository.delete_time_off(staff_id, time_off_id):
@@ -304,7 +375,9 @@ class SchedulingService:
                 customer_name=customer.name,
             )
             await self._repository.add_booking(booking)
-            return BookingRead.from_model(booking)
+            created = BookingRead.from_model(booking)
+            await self._messages.booking_changed(created, MessageKind.BOOKING_CONFIRMED)
+            return created
 
         fingerprint = {
             **request.model_dump(mode="json"),
@@ -334,7 +407,9 @@ class SchedulingService:
             booking.staff_id = staff_id
             booking.during = Range(start, end, bounds="[)")
             await self._repository.save_booking(booking)
-            return BookingRead.from_model(booking)
+            moved = BookingRead.from_model(booking)
+            await self._messages.booking_changed(moved, MessageKind.BOOKING_MOVED)
+            return moved
 
         fingerprint = {"booking_id": str(booking_id), **request.model_dump(mode="json")}
         return await self._idempotent(_RESCHEDULE_SCOPE, idempotency_key, fingerprint, reschedule)
@@ -353,6 +428,9 @@ class SchedulingService:
                 await self._repository.close_pending_requests(
                     booking_id, self._now(), "The booking was cancelled."
                 )
+                cancelled = BookingRead.from_model(booking)
+                await self._messages.booking_changed(cancelled, MessageKind.BOOKING_CANCELLED)
+                return cancelled
             return BookingRead.from_model(booking)
 
         fingerprint = {"booking_id": str(booking_id)}
@@ -583,7 +661,9 @@ class SchedulingService:
                 customer_name=booked_for or row.name,
             )
             await self._repository.add_booking(booking)
-            return BookingRead.from_model(booking)
+            created = BookingRead.from_model(booking)
+            await self._messages.booking_changed(created, MessageKind.BOOKING_CONFIRMED)
+            return created
 
         fingerprint = {
             "hold_id": str(hold_id),

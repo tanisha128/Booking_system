@@ -83,6 +83,18 @@ async def remove_time_off(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/time-off")
+async def time_off_between(
+    scheduling: SchedulingServiceDep,
+    principal: PrincipalDep,
+    start: AwareDatetime,
+    end: AwareDatetime,
+    staff_id: uuid.UUID | None = None,
+) -> list[TimeOffRead]:
+    """Everyone's time off touching [start, end); staff see only their own."""
+    return await scheduling.time_off_between(start, end, staff_id=principal.visible_staff(staff_id))
+
+
 @router.get("/availability")
 async def availability(
     scheduling: SchedulingServiceDep,

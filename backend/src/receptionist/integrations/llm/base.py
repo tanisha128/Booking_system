@@ -39,6 +39,10 @@ class LLMError(Exception):
     """The model could not answer: unreachable, timed out, or returned nonsense."""
 
 
+class LLMBadToolCallError(LLMError):
+    """The model wrote a tool call that can't be read. Asking again usually works."""
+
+
 class LLMUnavailableError(LLMError):
     """The service itself failed, or a limit ran out. It says nothing about the model's ability."""
 

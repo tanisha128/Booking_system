@@ -23,6 +23,7 @@ import { ChangeRequestsPage } from "./pages/ChangeRequestsPage";
 import { HandoffsPage } from "./pages/HandoffsPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MessagesPage } from "./pages/MessagesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SignupPage } from "./pages/SignupPage";
 import { TestCallPage } from "./pages/TestCallPage";
@@ -124,6 +125,7 @@ export function AppRoutes() {
           <Route path="calls/:callId" element={<CallDetailPage />} />
           <Route path="handoffs" element={<HandoffsPage />} />
           <Route path="test-call" element={<TestCallPage />} />
+          <Route path="messages" element={<MessagesPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

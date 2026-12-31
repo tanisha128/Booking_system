@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router";
+import { Link, NavLink, Navigate, Route, Routes } from "react-router";
 
 import {
   useAddTimeOff,
+  useBookings,
   useCreateService,
   useCreateStaff,
   useDeleteTimeOff,
@@ -17,7 +18,7 @@ import {
   useUpdateStaff,
   useUpdateTenant,
 } from "../api/queries";
-import type { Me, Service, Shift, Staff } from "../api/types";
+import type { Me, Service, Shift, Staff, TimeOff } from "../api/types";
 import { canManage, useSignedIn } from "../auth/session";
 import {
   Badge,
@@ -32,7 +33,9 @@ import {
   Select,
   TextInput,
 } from "../components/ui";
-import { WEEKDAYS, clinicTime, formatDateTime, today } from "../lib/time";
+import { nextShift, shiftProblems } from "../lib/hours";
+import { leaveLabel } from "../lib/leave";
+import { WEEKDAYS, addDays, clinicDay, clinicTime, formatDateTime, today } from "../lib/time";
 
 // --- Clinic --------------------------------------------------------------------------
 
@@ -405,20 +408,34 @@ const short = (time: string) => time.slice(0, 5);
 function WeeklyHoursEditor({
   staffId,
   editable,
+  onUnsavedChange,
 }: {
   staffId: string;
   editable: boolean;
+  /** Told whenever there start or stop being changes that aren't saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
 }) {
   const hours = useHours(staffId);
   const save = useSetHours();
   const [draft, setDraft] = useState<Shift[] | null>(null);
+  const [saved, setSaved] = useState(false);
   const shifts = draft ?? hours.data?.shifts ?? [];
+  const problems = draft === null ? [] : shiftProblems(draft);
 
   if (hours.isPending) return <Loading />;
   if (hours.isError) return <ErrorNotice error={hours.error} retry={() => void hours.refetch()} />;
 
   function change(next: Shift[]) {
     setDraft(next);
+    setSaved(false);
+    save.reset();
+    onUnsavedChange?.(true);
+  }
+
+  function discard() {
+    setDraft(null);
+    save.reset();
+    onUnsavedChange?.(false);
   }
 
   return (
@@ -487,7 +504,7 @@ function WeeklyHoursEditor({
                 <Button
                   variant="ghost"
                   onClick={() => {
-                    change([...shifts, { weekday, start_time: "09:00", end_time: "17:00" }]);
+                    change([...shifts, nextShift(shifts, weekday)]);
                   }}
                 >
                   Add shift
@@ -497,36 +514,90 @@ function WeeklyHoursEditor({
           );
         })}
       </ul>
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+          <p className="font-medium">Fix these before saving:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {save.isError && <ErrorNotice error={save.error} />}
       {editable && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
-            disabled={draft === null || save.isPending}
+            disabled={draft === null || problems.length > 0 || save.isPending}
             onClick={() => {
               save.mutate(
                 { staffId, shifts },
                 {
                   onSuccess: () => {
                     setDraft(null);
+                    setSaved(true);
+                    onUnsavedChange?.(false);
                   },
                 },
               );
             }}
           >
-            Save hours
+            {save.isPending ? "Saving…" : "Save hours"}
           </Button>
-          {draft !== null && (
-            <Button
-              onClick={() => {
-                setDraft(null);
-              }}
-            >
-              Undo changes
-            </Button>
+          {draft !== null && <Button onClick={discard}>Undo changes</Button>}
+          {draft !== null && problems.length === 0 && (
+            <span className="text-sm text-ink-2">Unsaved changes</span>
+          )}
+          {saved && (
+            <span role="status" className="text-sm text-good">
+              Saved.
+            </span>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Appointments already booked inside a leave: someone has to move or cancel them. */
+function BookedDuringLeave({ item, zone }: { item: TimeOff; zone: string }) {
+  // When the page opened: what has already happened needs no moving.
+  const [now] = useState(Date.now);
+  const from = Math.max(now, Date.parse(item.start));
+  // The bookings list takes at most 62 days at a time.
+  const to = Math.min(Date.parse(item.end), from + 62 * 24 * 60 * 60 * 1000);
+  const services = useServices();
+  const bookings = useBookings({
+    start: new Date(from).toISOString(),
+    end: new Date(Math.max(to, from + 1)).toISOString(),
+    staffId: item.staff_id,
+    status: "confirmed",
+  });
+  const found = to > from ? (bookings.data ?? []) : [];
+  if (found.length === 0) return null;
+  const serviceName = (id: string) => services.data?.find((service) => service.id === id)?.name;
+  return (
+    <div role="alert" className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+      <p className="font-medium">
+        {found.length === 1
+          ? "1 appointment is booked during this leave. Move or cancel it:"
+          : `${String(found.length)} appointments are booked during this leave. Move or cancel them:`}
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {found.map((booking) => (
+          <li key={booking.id}>
+            <Link
+              className="underline underline-offset-2 hover:no-underline"
+              to={`/bookings?day=${clinicDay(booking.start, zone)}&staff=${booking.staff_id}`}
+            >
+              {formatDateTime(booking.start, zone)}
+            </Link>
+            {` · ${booking.customer_name ?? booking.customer_phone}`}
+            {` · ${serviceName(booking.service_id) ?? "Appointment"}`}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -535,19 +606,36 @@ function TimeOffEditor({ staffId, zone }: { staffId: string; zone: string }) {
   const timeOff = useTimeOff(staffId);
   const add = useAddTimeOff();
   const remove = useDeleteTimeOff();
+  const [wholeDays, setWholeDays] = useState(true);
   const [startDay, setStartDay] = useState(today(zone));
   const [startTime, setStartTime] = useState("09:00");
   const [endDay, setEndDay] = useState(today(zone));
   const [endTime, setEndTime] = useState("17:00");
   const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
+    // Whole days run from the first day's midnight to the midnight after the last day, so
+    // no shift on those days, however late it ends, is left bookable.
+    const start = clinicTime(startDay, wholeDays ? "00:00" : startTime, zone);
+    const end = wholeDays
+      ? clinicTime(addDays(endDay, 1), "00:00", zone)
+      : clinicTime(endDay, endTime, zone);
+    if (end <= start) {
+      setProblem(
+        wholeDays
+          ? "The last day can't be before the first day."
+          : "The end has to be after the start.",
+      );
+      return;
+    }
+    setProblem(null);
     add.mutate(
       {
         staffId,
-        start: clinicTime(startDay, startTime, zone).toISOString(),
-        end: clinicTime(endDay, endTime, zone).toISOString(),
+        start: start.toISOString(),
+        end: end.toISOString(),
         reason: reason.trim() === "" ? null : reason.trim(),
       },
       {
@@ -564,96 +652,128 @@ function TimeOffEditor({ staffId, zone }: { staffId: string; zone: string }) {
       {timeOff.data?.length === 0 && <p className="text-sm text-ink-2">No time off booked.</p>}
       <ul aria-label="Time off" className="divide-y divide-line">
         {timeOff.data?.map((item) => (
-          <li key={item.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-            <span className="flex-1">
-              {formatDateTime(item.start, zone)} – {formatDateTime(item.end, zone)}
-              {item.reason !== null && <span className="text-ink-2"> · {item.reason}</span>}
-            </span>
-            <Button
-              variant="ghost"
-              disabled={remove.isPending}
-              onClick={() => {
-                remove.mutate({ staffId, timeOffId: item.id });
-              }}
-            >
-              Remove
-            </Button>
+          <li key={item.id} className="py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex-1">
+                {leaveLabel(item, zone)}
+                {item.reason !== null && <span className="text-ink-2"> · {item.reason}</span>}
+              </span>
+              <Button
+                variant="ghost"
+                disabled={remove.isPending}
+                onClick={() => {
+                  remove.mutate({ staffId, timeOffId: item.id });
+                }}
+              >
+                Remove
+              </Button>
+            </div>
+            <BookedDuringLeave item={item} zone={zone} />
           </li>
         ))}
       </ul>
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Field label="From">
-          {(id) => (
-            <TextInput
-              id={id}
-              type="date"
-              required
-              value={startDay}
-              onChange={(event) => {
-                setStartDay(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label="at">
-          {(id) => (
-            <TextInput
-              id={id}
-              type="time"
-              required
-              value={startTime}
-              onChange={(event) => {
-                setStartTime(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label="Until">
-          {(id) => (
-            <TextInput
-              id={id}
-              type="date"
-              required
-              value={endDay}
-              onChange={(event) => {
-                setEndDay(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label="at">
-          {(id) => (
-            <TextInput
-              id={id}
-              type="time"
-              required
-              value={endTime}
-              onChange={(event) => {
-                setEndTime(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <div className="col-span-2 sm:col-span-3">
-          <Field label="Reason (optional)">
+      <form onSubmit={submit} className="space-y-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={wholeDays}
+            className="size-4 accent-[var(--accent)]"
+            onChange={(event) => {
+              setWholeDays(event.target.checked);
+              setProblem(null);
+            }}
+          />
+          Whole days
+        </label>
+        <div className={`grid grid-cols-2 gap-3 ${wholeDays ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+          <Field label={wholeDays ? "First day" : "From"}>
             {(id) => (
               <TextInput
                 id={id}
-                value={reason}
-                maxLength={500}
+                type="date"
+                required
+                value={startDay}
                 onChange={(event) => {
-                  setReason(event.target.value);
+                  setStartDay(event.target.value);
+                  if (event.target.value > endDay) setEndDay(event.target.value);
+                  setProblem(null);
                 }}
               />
             )}
           </Field>
-        </div>
-        <div className="col-span-2 flex items-end sm:col-span-1">
-          <Button type="submit" variant="primary" className="w-full" disabled={add.isPending}>
-            Add time off
-          </Button>
+          {!wholeDays && (
+            <Field label="at">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  type="time"
+                  required
+                  value={startTime}
+                  onChange={(event) => {
+                    setStartTime(event.target.value);
+                    setProblem(null);
+                  }}
+                />
+              )}
+            </Field>
+          )}
+          <Field label={wholeDays ? "Last day" : "Until"}>
+            {(id) => (
+              <TextInput
+                id={id}
+                type="date"
+                required
+                min={wholeDays ? startDay : undefined}
+                value={endDay}
+                onChange={(event) => {
+                  setEndDay(event.target.value);
+                  setProblem(null);
+                }}
+              />
+            )}
+          </Field>
+          {!wholeDays && (
+            <Field label="at">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  type="time"
+                  required
+                  value={endTime}
+                  onChange={(event) => {
+                    setEndTime(event.target.value);
+                    setProblem(null);
+                  }}
+                />
+              )}
+            </Field>
+          )}
+          <div className={`col-span-2 ${wholeDays ? "sm:col-span-1" : "sm:col-span-3"}`}>
+            <Field label="Reason (optional)" hint="Only staff see this, never callers.">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  value={reason}
+                  maxLength={500}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+          <div className={`col-span-2 flex items-end ${wholeDays ? "sm:col-span-3" : "sm:col-span-1"}`}>
+            <Button type="submit" variant="primary" className="w-full sm:w-auto" disabled={add.isPending}>
+              Add time off
+            </Button>
+          </div>
         </div>
       </form>
+      {problem !== null && (
+        <p role="alert" className="text-sm text-bad">
+          {problem}
+        </p>
+      )}
       {add.isError && <ErrorNotice error={add.error} />}
       {remove.isError && <ErrorNotice error={remove.error} />}
     </div>
@@ -664,7 +784,20 @@ function HoursSettings({ me }: { me: Me }) {
   const manages = canManage(me.role);
   const staff = useStaff();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
   const staffId = manages ? (chosen ?? staff.data?.[0]?.id) : (me.staff_id ?? undefined);
+
+  // Closing or reloading the tab with unsaved hours asks first.
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [unsaved]);
 
   if (staffId === undefined) {
     return staff.isPending ? <Loading /> : <Empty>Add a staff member first.</Empty>;
@@ -678,6 +811,16 @@ function HoursSettings({ me }: { me: Me }) {
             aria-label="Staff member"
             value={staffId}
             onChange={(event) => {
+              const name = staff.data?.find((member) => member.id === staffId)?.display_name;
+              if (
+                unsaved &&
+                !window.confirm(
+                  `The hours for ${name ?? "this staff member"} aren't saved. Switch anyway and lose those changes?`,
+                )
+              ) {
+                return;
+              }
+              setUnsaved(false);
               setChosen(event.target.value);
             }}
           >
@@ -693,7 +836,12 @@ function HoursSettings({ me }: { me: Me }) {
         title="Weekly hours"
         description={`In ${me.tenant.timezone} time. The receptionist only offers times inside these.`}
       >
-        <WeeklyHoursEditor key={staffId} staffId={staffId} editable={manages} />
+        <WeeklyHoursEditor
+          key={staffId}
+          staffId={staffId}
+          editable={manages}
+          onUnsavedChange={setUnsaved}
+        />
       </Card>
       {manages && (
         <Card title="Time off" description="Holidays and leave. No bookings are offered then.">

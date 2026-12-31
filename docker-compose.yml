@@ -9,6 +9,12 @@ x-backend: &backend
     POSTGRES_PORT: "5432"
     REDIS_URL: redis://redis:6379/0
     OLLAMA_BASE_URL: http://host.docker.internal:11434
+    # Run the code in this folder, not the copy baked into the image, so a code change
+    # needs only a restart (docker compose restart worker), never a rebuild.
+    PYTHONPATH: /app/src
+  volumes:
+    - ./backend/src:/app/src:ro
+    - ./backend/migrations:/app/migrations:ro
 
 services:
   postgres:
@@ -74,7 +80,8 @@ services:
       - ./backend/src:/app/src:ro
       - voice_models:/models
     ports:
-      - "127.0.0.1:8000:8000"
+      # API_PORT=8001 in .env if another program already uses 8000.
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully

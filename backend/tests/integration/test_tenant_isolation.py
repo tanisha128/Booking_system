@@ -24,6 +24,7 @@ from receptionist.core.db import (
 from receptionist.modules.calls.models import CallEvent, CallEventType
 from receptionist.modules.catalog.models import Staff, StaffService
 from receptionist.modules.customers.models import Customer
+from receptionist.modules.messaging.models import Message, MessageKind
 from receptionist.modules.scheduling.models import (
     Booking,
     BookingChangeRequest,
@@ -76,7 +77,7 @@ async def _owner_count(owner_engine: AsyncEngine, table: str, tenant_id: uuid.UU
 
 
 def test_every_table_is_covered() -> None:
-    assert len(ALL_TABLES) == 16
+    assert len(ALL_TABLES) == 17
 
 
 # --- Reading, changing and removing another tenant's rows -------------------------
@@ -210,6 +211,13 @@ CROSS_REFERENCES: dict[str, RowFactory] = {
         booking_id=b.booking_id,
         kind=ChangeRequestKind.CANCEL,
         requested_by=a.user_id,
+    ),
+    "message -> B's booking": lambda a, b: Message(
+        tenant_id=a.tenant_id,
+        booking_id=b.booking_id,
+        kind=MessageKind.REMINDER,
+        to_phone=random_e164(),
+        body="A reminder.",
     ),
     "staff_service -> B's service": lambda a, b: StaffService(
         tenant_id=a.tenant_id, staff_id=a.staff_id, service_id=b.service_id

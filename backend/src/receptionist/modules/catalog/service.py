@@ -44,6 +44,12 @@ class CatalogService:
             for member in staff
         ]
 
+    async def names(self, service_id: uuid.UUID, staff_id: uuid.UUID) -> tuple[str, str]:
+        """A service's and a staff member's names, even if either is no longer active."""
+        service = await self._load_service(service_id)
+        staff = await self._load_staff(staff_id)
+        return service.name, staff.display_name
+
     async def list_staff(self, only_staff_id: uuid.UUID | None = None) -> list[StaffRead]:
         return await self._staff_read(await self._repository.list_staff(only_staff_id))
 

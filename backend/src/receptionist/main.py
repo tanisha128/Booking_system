@@ -13,10 +13,12 @@ from receptionist.core.health import router as health_router
 from receptionist.core.logging import RequestContextMiddleware, configure_logging
 from receptionist.core.redis import create_redis
 from receptionist.integrations.llm.factory import create_llm_client
+from receptionist.integrations.messaging.factory import create_sms_sender
 from receptionist.modules.agent.router import router as agent_router
 from receptionist.modules.analytics.router import router as analytics_router
 from receptionist.modules.calls.router import router as calls_router
 from receptionist.modules.catalog.router import router as catalog_router
+from receptionist.modules.messaging.router import router as messaging_router
 from receptionist.modules.scheduling.router import router as scheduling_router
 from receptionist.modules.telephony.providers import create_voice_providers
 from receptionist.modules.telephony.router import page_router as voice_page_router
@@ -36,6 +38,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.redis = redis
         llm = create_llm_client(settings)
         app.state.llm = llm
+        # Only for the dashboard's "is the phone there?" check: the worker does the sending.
+        sms_sender = create_sms_sender(settings)
+        app.state.sms_sender = sms_sender
         voice = create_voice_providers(settings)
         app.state.voice = voice
         app.state.voice_calls = 0
@@ -47,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if loading is not None:
                 loading.cancel()
             await llm.aclose()
+            await sms_sender.aclose()
             await redis.aclose()
             await engine.dispose()
 
@@ -72,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(agent_router)
     api_v1.include_router(voice_router)
     api_v1.include_router(analytics_router)
+    api_v1.include_router(messaging_router)
     app.include_router(api_v1)
     if not is_prod:
         app.include_router(voice_page_router)

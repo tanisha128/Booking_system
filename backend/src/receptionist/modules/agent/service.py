@@ -20,6 +20,7 @@ from receptionist.core.db import tenant_transaction
 from receptionist.core.errors import InvalidRequestError
 from receptionist.integrations.llm.base import (
     ChatMessage,
+    LLMBadToolCallError,
     LLMClient,
     LLMError,
     LLMUnavailableError,
@@ -76,6 +77,10 @@ MAX_WORDS_TO_EXPECT = 500  # characters; the last reply is added to this
 MAX_HISTORY_EVENTS = 30  # keeps long calls inside the model's context window
 _CHANGING_TOOLS = {"confirm_booking", "reschedule", "cancel_booking"}
 _SAY_SOMETHING = "Your reply was empty. Reply to the caller now, in one or two sentences."
+_CALL_THE_TOOL_PROPERLY = (
+    "Your last tool call could not be read. Call the tool again with valid JSON arguments, "
+    "or reply to the caller."
+)
 _NOTHING_CHANGED = (
     "Correction: no booking has been changed on this call. Do not say it has. "
     "Call the right tool now, or tell the caller what still needs doing."
@@ -302,11 +307,19 @@ class AgentService:
         ]
         corrected = False
         asked_again = False
+        retried_tool_call = False
         for _ in range(MAX_MODEL_STEPS_PER_TURN):
             started = time.perf_counter()
             try:
                 response = await self._llm.chat(messages, TOOL_DEFINITIONS)
             except LLMError as exc:
+                if isinstance(exc, LLMBadToolCallError) and not retried_tool_call:
+                    # Groq's model now and then writes a tool call that can't be read. Asking
+                    # once more nearly always works, so the caller isn't passed to a person.
+                    await self._record(call.id, CallEventType.ERROR, {"kind": "bad_tool_call"})
+                    retried_tool_call = True
+                    messages.append(ChatMessage("system", _CALL_THE_TOOL_PROPERLY))
+                    continue
                 logger.warning("model failed", exc_info=True)
                 kind = "llm_unavailable" if isinstance(exc, LLMUnavailableError) else "llm"
                 await self._record(call.id, CallEventType.ERROR, {"kind": kind, "detail": str(exc)})

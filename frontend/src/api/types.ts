@@ -30,3 +30,7 @@ export type HandoffStatus = Schemas["HandoffStatus"];
 export type HandoffReason = Schemas["HandoffReason"];
 export type Summary = Schemas["SummaryRead"];
 export type Token = Schemas["TokenResponse"];
+export type Message = Schemas["MessageRead"];
+export type MessageKind = Schemas["MessageKind"];
+export type MessageStatus = Schemas["MessageStatus"];
+export type Sender = Schemas["SenderRead"];

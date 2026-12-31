@@ -8,6 +8,7 @@ import httpx2
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy import text as sql_text
+from sqlalchemy.dialects.postgresql import Range
 
 from receptionist.core.config import Settings
 from receptionist.core.db import create_engine, create_session_factory, tenant_transaction
@@ -16,6 +17,7 @@ from receptionist.core.security import Role
 from receptionist.integrations.llm.base import (
     ChatMessage,
     ChatResponse,
+    LLMBadToolCallError,
     LLMError,
     ToolDefinition,
 )
@@ -25,6 +27,7 @@ from receptionist.modules.agent.policies import (
     HUMAN_MESSAGE,
     LOW_CONFIDENCE_MESSAGE,
     SECOND_APPOINTMENT_MESSAGE,
+    coming,
     spoken_day,
 )
 from receptionist.modules.agent.service import MAX_MODEL_STEPS_PER_TURN, AgentService
@@ -36,7 +39,7 @@ from receptionist.modules.catalog.models import Service, Staff, StaffService
 from receptionist.modules.customers.models import Customer
 from receptionist.modules.customers.schemas import CustomerInput
 from receptionist.modules.customers.service import CustomerService
-from receptionist.modules.scheduling.models import Booking, BookingSource, BookingStatus
+from receptionist.modules.scheduling.models import Booking, BookingSource, BookingStatus, TimeOff
 from receptionist.modules.scheduling.schemas import BookingCreate, BookingRead
 from receptionist.modules.scheduling.service import SchedulingService
 from receptionist.modules.tenancy.models import Tenant
@@ -1711,12 +1714,123 @@ async def test_looking_up_a_different_weekday_from_the_one_said_is_refused(
 
     await agent.handle_turn(call_id, "Is Monday free?")
 
-    wrong, right, other_day, next_monday = await _tool_results(app_sessions, tenant, call_id)
-    assert _code(wrong) == "wrong_weekday"
-    assert "Monday" in str(wrong["error"])
+    moved, right, other_day, next_monday = await _tool_results(app_sessions, tenant, call_id)
+    # The first look-up of the turn is moved to the Monday said; a later one is refused.
+    assert moved["ok"] is True
+    assert moved["date"] == coming(0, datetime.now(UTC).date()).isoformat()
     assert right["ok"] is True
     assert _code(other_day) == "wrong_weekday"
+    assert "Monday" in str(other_day["error"])
     assert next_monday["ok"] is True
+
+
+# Thursday 3 January 2030, like the user's call on Thursday 31 December. The tenant is on UTC.
+THURSDAY_3_JANUARY = datetime(2030, 1, 3, 8, 0, tzinfo=UTC)
+
+
+async def _call_on(
+    sessions: Sessions, tenant: SeededTenant, script: Sequence[ChatResponse | LLMError]
+) -> tuple[AgentService, uuid.UUID]:
+    llm = ScriptedLLM(script)
+    agent = AgentService(sessions, llm, tenant.tenant_id, now=lambda: THURSDAY_3_JANUARY)
+    call = await agent.start_call(random_e164())
+    return agent, call.id
+
+
+@pytest.mark.parametrize(
+    ("said", "models_date", "meant"),
+    [
+        # From the user's call: the model looked up a Monday for "next Friday"...
+        ("Can I book for next Friday?", "2030-01-14", "2030-01-11"),
+        # ...and a Tuesday for this.
+        ("Not Monday, next Thursday.", "2030-01-08", "2030-01-10"),
+        ("Tomorrow please", "2030-01-05", "2030-01-04"),
+    ],
+)
+async def test_the_day_looked_up_is_the_one_the_caller_meant(
+    app_sessions: Sessions, tenant: SeededTenant, said: str, models_date: str, meant: str
+) -> None:
+    agent, call_id = await _call_on(
+        app_sessions,
+        tenant,
+        [tool_call("check_availability", service=SERVICE, date=models_date), say("OK.")],
+    )
+
+    await agent.handle_turn(call_id, f"I'd like a consultation. {said}")
+
+    [result] = await _tool_results(app_sessions, tenant, call_id)
+    assert result["ok"] is True
+    assert result["date"] == meant
+
+
+async def test_a_doctor_away_is_told_before_any_other_day_is_looked_up(
+    app_sessions: Sessions, tenant: SeededTenant
+) -> None:
+    """From the user's call: told the doctor was away today, the model looked up Monday at
+    once and asked what time on Monday, so the caller never heard she was away."""
+    async with tenant_transaction(app_sessions, tenant.tenant_id) as session:
+        staff_id = await session.scalar(
+            select(StaffService.staff_id).where(StaffService.service_id == tenant.service_id)
+        )
+        assert staff_id is not None
+        session.add(
+            TimeOff(
+                tenant_id=tenant.tenant_id,
+                staff_id=staff_id,
+                during=Range(
+                    THURSDAY_3_JANUARY.replace(hour=0),
+                    THURSDAY_3_JANUARY.replace(hour=0) + timedelta(days=2),
+                    bounds="[)",
+                ),
+            )
+        )
+    agent, call_id = await _call_on(
+        app_sessions,
+        tenant,
+        [
+            tool_call("check_availability", service=SERVICE, date="2030-01-03"),
+            tool_call("check_availability", service=SERVICE, date="2030-01-07"),
+            say("Staff 0 is away today."),
+        ],
+    )
+
+    await agent.handle_turn(call_id, "Can I see the doctor today?")
+
+    away, jumped = await _tool_results(app_sessions, tenant, call_id)
+    assert away["staff_away"] == "Staff 0"
+    assert away["back_on"] == "2030-01-05"
+    assert "ask if Saturday the 5th suits them" in str(away["next"])
+    assert _code(jumped) == "tell_the_caller_first"
+    assert "away on Thursday the 3rd and back on Saturday the 5th" in str(jumped["error"])
+
+
+async def test_an_unreadable_tool_call_is_asked_for_once_more(
+    app_sessions: Sessions, tenant: SeededTenant
+) -> None:
+    """From the user's call: one unreadable tool call from Groq passed the caller to staff."""
+    agent, call_id = await _call_on(
+        app_sessions,
+        tenant,
+        [LLMBadToolCallError("The model produced an invalid tool call."), say("Which day?")],
+    )
+    twice, twice_id = await _call_on(
+        app_sessions,
+        tenant,
+        [LLMBadToolCallError("bad"), LLMBadToolCallError("bad again")],
+    )
+
+    reply = await agent.handle_turn(call_id, "I'd like a consultation")
+    gave_up = await twice.handle_turn(twice_id, "I'd like a consultation")
+
+    assert reply.text == "Which day?"
+    assert reply.handed_off is False
+    errors = [
+        e.payload["kind"]
+        for e in await _events(app_sessions, tenant, call_id)
+        if e.type is CallEventType.ERROR
+    ]
+    assert errors == ["bad_tool_call"]
+    assert gave_up.handed_off is True
 
 
 async def test_a_full_day_says_to_tell_the_caller_and_try_the_same_day_next_week(
@@ -2294,6 +2408,40 @@ async def test_availability_reaches_the_afternoon(
     assert isinstance(times, list)
     assert {"12:00", "15:00", "16:30"} <= set(times)
     assert "11:30" not in times
+
+
+async def test_a_doctor_on_leave_is_said_to_be_away_with_the_day_they_are_back(
+    app_sessions: Sessions, tenant: SeededTenant
+) -> None:
+    midnight = TEN_AM.replace(hour=0)
+    async with tenant_transaction(app_sessions, tenant.tenant_id) as session:
+        staff_id = await session.scalar(
+            select(StaffService.staff_id).where(StaffService.service_id == tenant.service_id)
+        )
+        assert staff_id is not None
+        session.add(
+            TimeOff(
+                tenant_id=tenant.tenant_id,
+                staff_id=staff_id,
+                during=Range(midnight, midnight + timedelta(days=2), bounds="[)"),
+                reason="Family wedding",
+            )
+        )
+    agent, _, call_id = await _call(
+        app_sessions,
+        tenant,
+        [tool_call("check_availability", service=SERVICE, date=TEN_LOCAL[:10]), say("OK.")],
+    )
+
+    await agent.handle_turn(call_id, "Can I come in on Monday at 10?")
+
+    [result] = await _tool_results(app_sessions, tenant, call_id)
+    wednesday = (TEN_AM + timedelta(days=2)).date()
+    assert result["staff_away"] == "Staff 0"
+    assert result["back_on"] == wednesday.isoformat()
+    assert f"Staff 0 is away on {spoken_day(TEN_AM.date())}." in str(result["next"])
+    assert f"back on {spoken_day(wednesday)}" in str(result["next"])
+    assert "Family wedding" not in str(result)
 
 
 async def test_availability_uses_the_clinics_own_half_hours(

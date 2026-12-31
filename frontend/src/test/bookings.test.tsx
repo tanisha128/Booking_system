@@ -299,6 +299,34 @@ describe("the week view", () => {
     });
   });
 
+  it("shows who is on leave, on the day and across the week, without the reason", async () => {
+    const api = managerApi({
+      "GET /api/v1/time-off": [
+        // Dr. Iyer: all of Tue 10 and Wed 11 Nov. Dr. Rao: Tue 10 Nov, 2 to 6 PM.
+        { id: "t-1", staff_id: DR_IYER.id, start: "2026-11-09T18:30:00Z", end: "2026-11-11T18:30:00Z", reason: "Wedding" },
+        { id: "t-2", staff_id: DR_RAO.id, start: "2026-11-10T08:30:00Z", end: "2026-11-10T12:30:00Z", reason: null },
+      ],
+    });
+    renderApp("/bookings?day=2026-11-10");
+
+    const away = await screen.findByRole("list", { name: "On leave" });
+    expect(away).toHaveTextContent("Dr. Iyer is on leave all day");
+    expect(away).toHaveTextContent("Dr. Rao is on leave 2:00 PM – 6:00 PM");
+    expect(away).not.toHaveTextContent("Wedding");
+    expect(api.calls("GET", "/api/v1/time-off")[0]?.query.get("start")).toBe(
+      "2026-11-09T18:30:00.000Z",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Week" }));
+    const week = await screen.findByRole("list", { name: "Week" });
+    const days = within(week).getAllByRole("listitem", { name: /day,/ });
+    await waitFor(() => {
+      expect(days[2]).toHaveTextContent("Dr. Iyer · on leave");
+    });
+    expect(days[1]).toHaveTextContent("Dr. Rao · on leave 2:00 PM – 6:00 PM");
+    expect(days[3]).not.toHaveTextContent("on leave");
+  });
+
   it("counts the bookings on the day", async () => {
     managerApi();
     renderApp("/bookings?day=2026-11-10");

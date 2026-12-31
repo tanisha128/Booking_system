@@ -86,6 +86,29 @@ class Settings(BaseSettings):
     voice_end_silence_ms: int = Field(default=600, ge=100)
     voice_max_concurrent_calls: int = Field(default=2, ge=1)
 
+    # Text messages to patients. "outbox" keeps them in the dashboard without sending them, so
+    # nothing reaches a real phone until one is connected. "android" sends them from an Android
+    # phone running the free SMS Gateway for Android app.
+    sms_provider: Literal["outbox", "android"] = "outbox"
+    # The app's address: http://<the phone's Wi-Fi IP>:8080 for its local server, or
+    # https://api.sms-gate.app/3rdparty/v1 for its cloud server.
+    android_sms_url: str | None = None
+    android_sms_username: str | None = None
+    android_sms_password: SecretStr | None = None
+    sms_timeout_seconds: float = Field(default=10, gt=0)
+
+    @model_validator(mode="after")
+    def _require_the_phone_for_android_sms(self) -> Self:
+        if self.sms_provider != "android":
+            return self
+        password = self.android_sms_password.get_secret_value() if self.android_sms_password else ""
+        if not (self.android_sms_url and self.android_sms_username and password):
+            raise ValueError(
+                "SMS_PROVIDER=android needs ANDROID_SMS_URL, ANDROID_SMS_USERNAME and "
+                "ANDROID_SMS_PASSWORD"
+            )
+        return self
+
     @model_validator(mode="after")
     def _require_a_key_for_groq(self) -> Self:
         key = self.groq_api_key.get_secret_value() if self.groq_api_key else ""

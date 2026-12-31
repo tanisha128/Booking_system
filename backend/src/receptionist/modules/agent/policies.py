@@ -571,6 +571,91 @@ def named_weekday(text: str) -> int | None:
     return [day.lower() for day in WEEKDAYS].index(named.pop())
 
 
+# --- Which date did the caller mean? ----------------------------------------------------
+# A model looked up Monday the 11th for "next Friday", and Tuesday for "Not Monday, next
+# Thursday". Date arithmetic is done here, from the caller's own words, not by the model.
+_DAY_GROUP = r"(monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+_RULED_OUT_DAY = re.compile(rf"\b(?:not|isn'?t|except)\s+(?:on\s+|a\s+)?{_DAY_GROUP}\b", re.I)
+_WEEK_AFTER_NEXT_DAY = re.compile(
+    rf"\bnext\s+to\s+next\s+{_DAY_GROUP}\b|\b{_DAY_GROUP}\s+after\s+next\b", re.I
+)
+_NEXT_WEEKS_DAY = re.compile(
+    rf"\bnext\s+(?:week\s+)?{_DAY_GROUP}\b|\b{_DAY_GROUP},?\s+next\s+week\b", re.I
+)
+_THIS_WEEKS_DAY = re.compile(rf"\b(?:this(?:\s+coming)?|coming)\s+{_DAY_GROUP}\b", re.I)
+_DAY_AFTER_TOMORROW = re.compile(r"\bday\s+after\s+tomorrow\b", re.I)
+_TOMORROW = re.compile(r"\btomorrow\b", re.I)
+_TODAY = re.compile(r"\b(?:today|tonight)\b", re.I)
+_RULED_OUT_SOON = re.compile(
+    r"\bnot\s+(?:for\s+)?(?:today|tonight|tomorrow|day\s+after\s+tomorrow)\b", re.I
+)
+# "Friday the 8th", "8 January": the model reads those, so they are left to it.
+_NAMES_A_DATE = re.compile(
+    rf"\b\d{{1,2}}(?:st|nd|rd|th)\b|\b\d{{1,2}}\s+(?:of\s+)?{_MONTH_NAMES}\b"
+    rf"|\b{_MONTH_NAMES}\s+\d{{1,2}}\b|\b\d{{4}}-\d{{2}}-\d{{2}}\b",
+    re.I,
+)  # a month only beside a number: "May I come on Friday?" pins nothing
+
+
+def _index(name: str) -> int:
+    return [day.lower() for day in WEEKDAYS].index(name.lower())
+
+
+def wanted_weekdays(text: str) -> set[str]:
+    """The weekdays named and not ruled out: "Not Monday, Thursday" is {"thursday"}."""
+    ruled_out = {match[1].lower() for match in _RULED_OUT_DAY.finditer(text)}
+    return {match[1].lower() for match in _WEEKDAY_NAME.finditer(text)} - ruled_out
+
+
+def wanted_weekday(text: str) -> int | None:
+    """The one weekday the caller asks for (0 is Monday), or None for none or several."""
+    named = wanted_weekdays(text)
+    return _index(named.pop()) if len(named) == 1 else None
+
+
+def names_a_date(text: str) -> bool:
+    return _NAMES_A_DATE.search(text) is not None
+
+
+def coming(weekday: int, today: date) -> date:
+    """The next `weekday` from today on, today included."""
+    return today + timedelta(days=(weekday - today.weekday()) % 7)
+
+
+def day_meant(text: str, today: date) -> date | None:
+    """The date the caller's words pin down, or None if they leave it open.
+
+    "Next Friday" is the Friday of next week (Monday to Sunday), the way it was meant on
+    the calls this came from. A plain "Friday" is left to the model, unless it picks a
+    day that isn't a Friday.
+    """
+    if names_a_date(text):
+        return None
+    weekday = wanted_weekday(text)
+    if weekday is None:
+        if wanted_weekdays(text):
+            return None  # "Monday or Tuesday": the model asks which
+        plain = _RULED_OUT_SOON.sub(" ", text)  # "Not today, tomorrow."
+        rest = _DAY_AFTER_TOMORROW.sub(" ", plain)
+        offsets = {2} if _DAY_AFTER_TOMORROW.search(plain) else set()
+        if _TOMORROW.search(rest):
+            offsets.add(1)
+        if _TODAY.search(rest):
+            offsets.add(0)
+        return today + timedelta(days=offsets.pop()) if len(offsets) == 1 else None
+    next_monday = today + timedelta(days=7 - today.weekday())
+    for pattern, monday in (
+        (_WEEK_AFTER_NEXT_DAY, next_monday + timedelta(days=7)),
+        (_NEXT_WEEKS_DAY, next_monday),
+    ):
+        for match in pattern.finditer(text):
+            if _index(next(group for group in match.groups() if group)) == weekday:
+                return monday + timedelta(days=weekday)
+    if any(_index(match[1]) == weekday for match in _THIS_WEEKS_DAY.finditer(text)):
+        return coming(weekday, today)
+    return None
+
+
 # --- Did the caller ask for a person at all? -------------------------------------------
 # Clear requests are caught before the model runs. This looser test is for the model's own
 # "caller_request" handoffs: one was made when the caller had only said "12 p.m.".

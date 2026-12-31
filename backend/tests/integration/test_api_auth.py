@@ -232,6 +232,9 @@ async def test_only_the_expected_functions_bypass_rls(
         "auth_find_user",
         "expire_slot_holds",
         "resolve_tenant_by_phone_number",
+        # The worker's "which clinics have texts to handle?": tenant ids only, no rows.
+        "tenants_with_bookings_soon",
+        "tenants_with_messages_to_send",
     }
 
 

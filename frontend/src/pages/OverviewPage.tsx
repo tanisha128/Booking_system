@@ -78,18 +78,14 @@ export function OverviewPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card
-              title="Calls per day"
-              description="Bookings and handoffs on the same days, for comparison."
-              className="lg:col-span-2"
-            >
+            <Card title="Calls per day" className="lg:col-span-2">
               {data.calls === 0 ? (
                 <Empty>No calls in this period.</Empty>
               ) : (
                 <DailyActivityChart days={data.by_day} />
               )}
             </Card>
-            <Card title="Why calls went to staff" description="Share of the calls handed to a person.">
+            <Card title="Why calls went to staff">
               {Object.keys(data.handoffs_by_reason).length === 0 ? (
                 <Empty>No calls were handed to staff.</Empty>
               ) : (

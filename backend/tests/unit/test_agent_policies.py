@@ -14,6 +14,7 @@ from receptionist.modules.agent.policies import (
     check_caller_message,
     claims_a_change,
     correct_weekdays,
+    day_meant,
     day_part,
     greeting_reply,
     handoff_message,
@@ -36,6 +37,7 @@ from receptionist.modules.agent.policies import (
     tidy_name,
     too_many_fillers,
     usable_name,
+    wanted_weekday,
     was_said,
     which_service_reply,
     with_dates,
@@ -833,3 +835,48 @@ def test_asking_what_they_are_ill_with_still_is(text: str) -> None:
 )
 def test_names_are_written_the_usual_way(heard: str, tidy: str) -> None:
     assert tidy_name(heard) == tidy
+
+
+# The user's call was on Thursday 31 December 2026.
+THURSDAY_31_DECEMBER = date(2026, 12, 31)
+
+
+@pytest.mark.parametrize(
+    ("said", "meant"),
+    [
+        ("Can I book for next Friday?", date(2027, 1, 8)),
+        ("Not Monday, next Thursday.", date(2027, 1, 7)),
+        ("Friday next week", date(2027, 1, 8)),
+        ("next Monday", date(2027, 1, 4)),
+        ("Next to next Friday please", date(2027, 1, 15)),
+        ("this Friday", date(2027, 1, 1)),
+        ("Is this coming Saturday free?", date(2027, 1, 2)),
+        ("Today?", date(2026, 12, 31)),
+        ("Not today, tomorrow.", date(2027, 1, 1)),
+        ("The day after tomorrow", date(2027, 1, 2)),
+        ("May I come next Friday?", date(2027, 1, 8)),  # "May" is not a month here
+        # Left to the model:
+        ("Friday", None),
+        ("Friday the 8th", None),
+        ("next Friday, 8 January", None),
+        ("Monday or Tuesday", None),
+        ("Is today or tomorrow better?", None),
+        ("I'd like a checkup", None),
+    ],
+)
+def test_the_day_meant_is_worked_out_from_the_callers_words(said: str, meant: date | None) -> None:
+    assert day_meant(said, THURSDAY_31_DECEMBER) == meant
+
+
+@pytest.mark.parametrize(
+    ("said", "weekday"),
+    [
+        ("Not Monday, next Thursday.", 3),
+        ("No, Thursday", 3),  # "no" answers the question; it doesn't rule Thursday out
+        ("Thursday, except Friday", 3),
+        ("Monday or Tuesday", None),
+        ("Not Monday", None),
+    ],
+)
+def test_a_day_ruled_out_is_not_the_day_wanted(said: str, weekday: int | None) -> None:
+    assert wanted_weekday(said) == weekday

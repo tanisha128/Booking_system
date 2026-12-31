@@ -138,6 +138,15 @@ class SchedulingRepository:
         )
         return deleted is not None
 
+    async def time_off_overlapping(
+        self, start: datetime, end: datetime, staff_id: uuid.UUID | None = None
+    ) -> Sequence[TimeOff]:
+        """Time off that touches [start, end), for one staff member or everyone."""
+        statement = select(TimeOff).where(TimeOff.during.op("&&")(_window(start, end)))
+        if staff_id is not None:
+            statement = statement.where(TimeOff.staff_id == staff_id)
+        return (await self._session.scalars(statement.order_by(TimeOff.during))).all()
+
     async def has_time_off(self, staff_id: uuid.UUID, start: datetime, end: datetime) -> bool:
         return bool(
             await self._session.scalar(

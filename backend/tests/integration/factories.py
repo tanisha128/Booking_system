@@ -23,6 +23,7 @@ from receptionist.modules.calls.models import (
 )
 from receptionist.modules.catalog.models import Service, Staff, StaffService
 from receptionist.modules.customers.models import Customer
+from receptionist.modules.messaging.models import Message, MessageKind
 from receptionist.modules.scheduling.models import (
     Booking,
     BookingChangeRequest,
@@ -144,13 +145,22 @@ async def seed_tenant(sessions: Sessions) -> SeededTenant:
             ]
         )
         await session.flush()
-        session.add(
-            BookingChangeRequest(
-                tenant_id=tenant_id,
-                booking_id=booking.id,
-                kind=ChangeRequestKind.CANCEL,
-                requested_by=user.id,
-            )
+        session.add_all(
+            [
+                BookingChangeRequest(
+                    tenant_id=tenant_id,
+                    booking_id=booking.id,
+                    kind=ChangeRequestKind.CANCEL,
+                    requested_by=user.id,
+                ),
+                Message(
+                    tenant_id=tenant_id,
+                    booking_id=booking.id,
+                    kind=MessageKind.BOOKING_CONFIRMED,
+                    to_phone=customer.phone_e164,
+                    body="Your Consultation is booked.",
+                ),
+            ]
         )
         await session.flush()
 

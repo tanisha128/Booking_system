@@ -14,6 +14,7 @@ import httpx2
 from receptionist.integrations.llm.base import (
     ChatMessage,
     ChatResponse,
+    LLMBadToolCallError,
     LLMError,
     LLMUnavailableError,
     ToolDefinition,
@@ -103,7 +104,7 @@ class GroqClient:
             }
             response = await self._post_within_limits(body)
             if _is_bad_tool_call(response):
-                raise LLMError("The model produced an invalid tool call.")
+                raise LLMBadToolCallError("The model produced an invalid tool call.")
             response.raise_for_status()
             message = response.json()["choices"][0]["message"]
             calls = tuple(parse_tool_call(raw) for raw in message.get("tool_calls") or ())

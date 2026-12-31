@@ -256,6 +256,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/time-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Time Off Between
+         * @description Everyone's time off touching [start, end); staff see only their own.
+         */
+        get: operations["time_off_between_api_v1_time_off_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/availability": {
         parameters: {
             query?: never;
@@ -566,6 +586,83 @@ export interface paths {
         get: operations["summary_api_v1_analytics_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Messages
+         * @description Newest first.
+         */
+        get: operations["list_messages_api_v1_messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/sender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sender
+         * @description How texts go out, and whether the phone answers right now.
+         */
+        get: operations["get_sender_api_v1_messages_sender_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test Message
+         * @description Queue a test text, to check the phone sends. It goes out within seconds.
+         */
+        post: operations["send_test_message_api_v1_messages_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/{message_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Message */
+        post: operations["retry_message_api_v1_messages__message_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -972,6 +1069,17 @@ export interface components {
          * @enum {string}
          */
         ChangeRequestStatus: "pending" | "approved" | "rejected";
+        /**
+         * CheckMessageCreate
+         * @description A test text, to check the phone sends.
+         */
+        CheckMessageCreate: {
+            /**
+             * Phone
+             * @description With the country code, for example +919876543210.
+             */
+            phone: string;
+        };
         /** CustomerInput */
         CustomerInput: {
             /** Phone */
@@ -1078,10 +1186,84 @@ export interface components {
             tenant: components["schemas"]["TenantRead"];
         };
         /**
+         * MessageKind
+         * @enum {string}
+         */
+        MessageKind: "booking_confirmed" | "booking_moved" | "booking_cancelled" | "reminder" | "test";
+        /** MessageRead */
+        MessageRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Booking Id */
+            booking_id: string | null;
+            kind: components["schemas"]["MessageKind"];
+            /** To Phone */
+            to_phone: string;
+            /** Recipient Name */
+            recipient_name: string | null;
+            /** Body */
+            body: string;
+            /** Appointment At */
+            appointment_at: string | null;
+            status: components["schemas"]["MessageStatus"];
+            /**
+             * Error
+             * @description Why it failed, or why it is waiting to try again.
+             */
+            error: string | null;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Sent At */
+            sent_at: string | null;
+        };
+        /**
+         * MessageStatus
+         * @enum {string}
+         */
+        MessageStatus: "queued" | "sending" | "sent" | "delivered" | "failed" | "not_sent";
+        /**
          * Role
          * @enum {string}
          */
         Role: "owner" | "manager" | "staff";
+        /**
+         * SenderRead
+         * @description How texts leave the clinic, and whether that works right now.
+         */
+        SenderRead: {
+            /**
+             * Provider
+             * @description outbox, or android for a connected phone.
+             */
+            provider: string;
+            /**
+             * Sends
+             * @description False when messages are only kept in the outbox.
+             */
+            sends: boolean;
+            /**
+             * Reachable
+             * @description None when the sender can't tell.
+             */
+            reachable: boolean | null;
+            /** Detail */
+            detail: string;
+            /** Battery Percent */
+            battery_percent: number | null;
+        };
         /** ServiceCreate */
         ServiceCreate: {
             /** Name */
@@ -1958,6 +2140,39 @@ export interface operations {
             };
         };
     };
+    time_off_between_api_v1_time_off_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                staff_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeOffRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     availability_api_v1_availability_get: {
         parameters: {
             query: {
@@ -2581,6 +2796,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SummaryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_messages_api_v1_messages_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["MessageStatus"] | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sender_api_v1_messages_sender_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderRead"];
+                };
+            };
+        };
+    };
+    send_test_message_api_v1_messages_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_message_api_v1_messages__message_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageRead"];
                 };
             };
             /** @description Validation Error */

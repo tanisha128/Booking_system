@@ -1,8 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { useBookings, useChangeRequests, useServices, useStaff } from "../api/queries";
-import type { Booking, BookingStatus } from "../api/types";
+import {
+  useBookings,
+  useChangeRequests,
+  useServices,
+  useStaff,
+  useTimeOffBetween,
+} from "../api/queries";
+import type { Booking, BookingStatus, TimeOff } from "../api/types";
 import { canManage, useSignedIn } from "../auth/session";
 import {
   CancelDialog,
@@ -24,6 +30,8 @@ import {
   Select,
   TextInput,
 } from "../components/ui";
+import { awayOn } from "../lib/leave";
+import type { AwayOnDay } from "../lib/leave";
 import { addDays, clinicDay, dayWindow, formatDay, formatTime, isoWeekday, today } from "../lib/time";
 
 type StatusFilter = "confirmed" | "cancelled" | "all";
@@ -85,6 +93,7 @@ export function BookingsPage() {
     staffId: staffFilter === "" ? undefined : staffFilter,
     status: status === "all" ? undefined : (status satisfies BookingStatus),
   });
+  const leave = useTimeOffBetween(window_, staffFilter === "" ? undefined : staffFilter);
   const staff = useStaff();
   const services = useServices();
   const pending = useChangeRequests("pending");
@@ -211,6 +220,7 @@ export function BookingsPage() {
           first={weekStart}
           zone={zone}
           bookings={bookings.data}
+          leave={leave.data ?? []}
           loading={bookings.isPending}
           stale={bookings.isPlaceholderData}
           error={bookings.isError ? bookings.error : null}
@@ -237,6 +247,11 @@ export function BookingsPage() {
         {bookings.isError && (
           <ErrorNotice error={bookings.error} retry={() => void bookings.refetch()} />
         )}
+        <AwayList
+          away={awayOn(leave.data ?? [], day, zone)}
+          staffName={manages ? staffName : null}
+          staffIndex={staffIndex}
+        />
         {bookings.isPending && <Loading />}
         {bookings.data?.length === 0 && <Empty>No bookings on this day.</Empty>}
         {bookings.data !== undefined && bookings.data.length > 0 && (
@@ -330,6 +345,37 @@ export function BookingsPage() {
   );
 }
 
+/** "Dr. Rao is on leave all day": `staffName` is null on a staff member's own schedule. */
+function awayText(entry: AwayOnDay, staffName: ((id: string) => string) | null): string {
+  const who = staffName === null ? "You're" : `${staffName(entry.staffId)} is`;
+  return entry.allDay ? `${who} on leave all day` : `${who} on leave ${entry.from} – ${entry.to}`;
+}
+
+function AwayList({
+  away,
+  staffName,
+  staffIndex,
+}: {
+  away: AwayOnDay[];
+  staffName: ((id: string) => string) | null;
+  staffIndex: (id: string) => number;
+}) {
+  if (away.length === 0) return null;
+  return (
+    <ul aria-label="On leave" className="mb-3 space-y-1.5">
+      {away.map((entry) => (
+        <li
+          key={entry.item.id}
+          className="rounded-lg border-l-[3px] bg-warn-soft px-3 py-1.5 text-sm text-warn"
+          style={{ borderColor: staffColour(staffIndex(entry.staffId)) }}
+        >
+          {awayText(entry, staffName)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Whether the patient had been in before this appointment, told apart by phone number. */
 function VisitsBadge({ visits }: { visits: number }) {
   if (visits === 0) return <Badge>New patient</Badge>;
@@ -345,6 +391,7 @@ function WeekView({
   first,
   zone,
   bookings,
+  leave,
   loading,
   stale,
   error,
@@ -357,6 +404,7 @@ function WeekView({
   first: string;
   zone: string;
   bookings: Booking[] | undefined;
+  leave: TimeOff[];
   loading: boolean;
   stale: boolean;
   error: unknown;
@@ -421,6 +469,16 @@ function WeekView({
                   </span>
                   {list.length > 0 && <span className="text-xs text-muted">{list.length}</span>}
                 </button>
+                {awayOn(leave, day, zone).map((entry) => (
+                  <p
+                    key={entry.item.id}
+                    className="mb-1.5 rounded-md border-l-[3px] bg-warn-soft px-2 py-1 text-xs text-warn"
+                    style={{ borderColor: staffColour(staffIndex(entry.staffId)) }}
+                  >
+                    {staffName === null ? "You" : staffName(entry.staffId)}
+                    {entry.allDay ? " · on leave" : ` · on leave ${entry.from} – ${entry.to}`}
+                  </p>
+                ))}
                 <ul className="flex flex-col gap-1.5">
                   {list.map((booking) => (
                     <li

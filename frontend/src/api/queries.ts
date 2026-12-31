@@ -12,6 +12,7 @@ import type {
   ChangeRequestCreate,
   ChangeRequestStatus,
   HandoffStatus,
+  MessageStatus,
   ServiceUpdate,
   Shift,
   StaffUpdate,
@@ -174,6 +175,20 @@ export function useTimeOff(staffId: string | undefined) {
         }),
       ),
     enabled: staffId !== undefined,
+  });
+}
+
+/** Everyone's leave touching a window of days (staff get only their own). */
+export function useTimeOffBetween(window: { start: string; end: string }, staffId?: string) {
+  return useQuery({
+    queryKey: ["time-off", "between", window, staffId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/time-off", {
+          params: { query: { start: window.start, end: window.end, staff_id: staffId ?? null } },
+        }),
+      ),
+    placeholderData: (previous) => previous,
   });
 }
 
@@ -495,5 +510,51 @@ export function useSummary(window: { start: string; end: string }) {
         api.GET("/api/v1/analytics/summary", { params: { query: window } }),
       ),
     placeholderData: (previous) => previous,
+  });
+}
+
+// --- Texts to patients ----------------------------------------------------------------
+
+export function useMessages(status?: MessageStatus) {
+  return useQuery({
+    queryKey: ["messages", status],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/messages", {
+          params: { query: { status: status ?? null, limit: 200 } },
+        }),
+      ),
+    // The worker sends every few seconds: show it happening without a reload.
+    refetchInterval: 5_000,
+  });
+}
+
+export function useSender() {
+  return useQuery({
+    queryKey: ["messages", "sender"],
+    queryFn: () => unwrap(api.GET("/api/v1/messages/sender")),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useSendTestMessage() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (phone: string) =>
+      unwrap(api.POST("/api/v1/messages/test", { body: { phone } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["messages"] }),
+  });
+}
+
+export function useRetryMessage() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(
+        api.POST("/api/v1/messages/{message_id}/retry", {
+          params: { path: { message_id: id } },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["messages"] }),
   });
 }

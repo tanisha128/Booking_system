@@ -30,17 +30,20 @@ from receptionist.modules.agent.policies import (
     asks_to_move,
     callers_name,
     clock_times,
+    coming,
+    day_meant,
     day_part,
     is_own_name,
     mentions_a_day,
     mentions_a_person,
     mentions_time,
-    named_weekday,
+    names_a_date,
     people_named,
     says_when,
     spoken_day,
     tidy_name,
     usable_name,
+    wanted_weekday,
     wants_someone_else,
     wants_the_other_one,
     was_said,
@@ -175,15 +178,27 @@ def _spread_out(times: Sequence[datetime]) -> list[datetime]:
     return list(first_in_half_hour.values())
 
 
-def _ensure_the_weekday_said(caller_words: str, day: date) -> None:
-    """A model once looked up Saturday the 12th for a caller who had just said "Thursday"."""
-    said = named_weekday(caller_words)
-    if said is not None and said != day.weekday():
-        raise ToolError(
-            "wrong_weekday",
-            f"The caller said {WEEKDAYS[said]}, but {day.isoformat()} is a "
-            f"{WEEKDAYS[day.weekday()]}. Use a {WEEKDAYS[said]} from the calendar.",
-        )
+def _the_day_meant(caller_words: str, day: date, today: date, *, first_look_up: bool) -> date:
+    """The day to look up: the one the caller's words pin down, not the model's arithmetic.
+
+    Models looked up Saturday the 12th for "Thursday", Monday the 11th for "next Friday" and
+    Tuesday for "Not Monday, next Thursday". Only a turn's first look-up is moved: later ones
+    may follow a tool's own advice ("try the same day next week"). Every one must still be
+    the weekday the caller asked for.
+    """
+    pinned = day_meant(caller_words, today)
+    if first_look_up and pinned is not None:
+        return pinned
+    said = wanted_weekday(caller_words)
+    if said is None or said == day.weekday():
+        return day
+    if first_look_up and not names_a_date(caller_words):
+        return coming(said, today)
+    raise ToolError(
+        "wrong_weekday",
+        f"The caller said {WEEKDAYS[said]}, but {day.isoformat()} is a "
+        f"{WEEKDAYS[day.weekday()]}. Use a {WEEKDAYS[said]} from the calendar.",
+    )
 
 
 def _time_said(caller_words: str, starts: Sequence[datetime], timezone: ZoneInfo) -> str | None:
@@ -287,6 +302,9 @@ class ToolExecutor:
         self._asked_what_time = False
         self._doubted_cancel = False
         self._asked_which_staff: set[uuid.UUID] = set()
+        self._look_ups = 0
+        # A staff member found to be away this turn: (name, day, back on).
+        self._away: tuple[str, date, date | None] | None = None
 
     def _one_kind_per_turn(self, kind: str) -> None:
         """A call asks about one change at a time, or a different one would silently replace it."""
@@ -354,11 +372,15 @@ class ToolExecutor:
             latest = said[-1] if said else ""
             moving = any(asks_to_move(text) for text in said)
             day_said = moving or mentions_a_day(said)
+            services, staff, timezone = await self._catalog(session)
+            first_look_up = self._look_ups == 0
+            self._look_ups += 1
             if day_said:
                 # Every look-up, not just the first: when "Thursday" was full, a model offered
                 # Friday instead without saying so.
-                _ensure_the_weekday_said(latest, day)
-            services, staff, timezone = await self._catalog(session)
+                today = self._now().astimezone(timezone).date()
+                day = _the_day_meant(latest, day, today, first_look_up=first_look_up)
+                self._ensure_the_leave_is_told(day)
             service_id = _match_by_name(
                 args.service, {s.name: s.id for s in services if s.is_active}, "service"
             )
@@ -427,6 +449,11 @@ class ToolExecutor:
                 ]
                 others = [slot.start for slot in free]
                 others_free = sorted({choice.names[slot.staff_id] for slot in free})
+            # Whose day it is: the doctor asked for, or the only one who offers the service.
+            whose = staff_id
+            if whose is None and len(choice.names) == 1:
+                whose = next(iter(choice.names))
+            away = await scheduling.away_on(whose, day) if not starts and whose else None
         chosen = choice.names.get(staff_id) if staff_id is not None and choice.several else None
         if chosen is not None:
             result["staff"] = chosen
@@ -460,10 +487,25 @@ class ToolExecutor:
             result["note"] = "No free times on this date."
             same_day_next_week = day + timedelta(days=7)
             full = f"Tell the caller {spoken_day(day)} has no free times{with_chosen}."
-            result["next"] = (
-                f"{full} Then check {WEEKDAYS[day.weekday()]} {same_day_next_week.isoformat()}, "
+            then_check = (
+                f"Then check {WEEKDAYS[day.weekday()]} {same_day_next_week.isoformat()}, "
                 "or ask which other day suits them."
             )
+            if away is not None and whose is not None:
+                # Never the reason for the leave: that's the staff member's business.
+                name = choice.names.get(whose, "The doctor")
+                result["note"] = f"{name} is away on this date."
+                result["staff_away"] = name
+                full = f"Tell the caller {name} is away on {spoken_day(day)}."
+                if away.back_on is not None:
+                    result["back_on"] = away.back_on.isoformat()
+                    full += f" {name} is back on {spoken_day(away.back_on)}."
+                    then_check = (
+                        f"Then ask if {spoken_day(away.back_on)} suits them, or which other day"
+                        " does. Do not look up another day until they answer."
+                    )
+                self._away = (name, day, away.back_on)
+            result["next"] = f"{full} {then_check}"
             if others_free:
                 result["other_staff_free"] = others_free
                 result["other_staff_times"] = _free_ranges(others, timezone)
@@ -472,6 +514,19 @@ class ToolExecutor:
                     f"or another day{with_chosen}. Do not hold a time until they choose."
                 )
         return result
+
+    def _ensure_the_leave_is_told(self, day: date) -> None:
+        """Told "Dr. Biwalkar is away today", a model looked up Monday at once and asked the
+        caller what time on Monday, so they never heard she was away."""
+        if self._away is None or self._away[1] == day:
+            return
+        name, away_day, back_on = self._away
+        back = f" and back on {spoken_day(back_on)}" if back_on is not None else ""
+        raise ToolError(
+            "tell_the_caller_first",
+            f"Tell the caller {name} is away on {spoken_day(away_day)}{back}, and ask which day "
+            "suits them. Look up another day only after they answer.",
+        )
 
     async def _choose_staff(
         self,

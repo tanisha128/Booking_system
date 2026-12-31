@@ -48,6 +48,13 @@ export const PhoneIcon = (props: Props) => (
   </Icon>
 );
 
+export const MessageIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h0A1.5 1.5 0 0 1 4 15.5Z" />
+    <path d="M8 9h8M8 12.5h5" />
+  </Icon>
+);
+
 export const MicIcon = (props: Props) => (
   <Icon {...props}>
     <rect x="9" y="2.5" width="6" height="11" rx="3" />
