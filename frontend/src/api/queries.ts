@@ -47,6 +47,11 @@ export function signup(body: Signup) {
   return unwrap(api.POST("/api/v1/auth/signup", { body }));
 }
 
+/** A sample clinic of the visitor's own, full of made-up data, and signs them in to it. */
+export function startGuestVisit() {
+  return unwrap(api.POST("/api/v1/auth/guest"));
+}
+
 // --- The clinic -----------------------------------------------------------------------
 
 export function useStaff() {

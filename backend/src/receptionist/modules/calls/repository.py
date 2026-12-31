@@ -110,6 +110,24 @@ _ACTIVITY_BY_DAY = text(
     GROUP BY 1 ORDER BY 1
     """  # noqa: S608 - joins constants; values are bound parameters
 )
+_ACTIVITY_BY_HOUR = text(
+    f"""
+    SELECT extract(hour FROM c.started_at AT TIME ZONE :zone)::int AS hour, count(*) AS calls
+    FROM calls c WHERE {_CALLS_IN_WINDOW}
+    GROUP BY 1 ORDER BY 1
+    """  # noqa: S608 - joins constants; values are bound parameters
+)
+_ACTIVITY_BOOKINGS = text(
+    f"""
+    SELECT e.payload->'result'->>'service' AS service,
+           e.payload->'result'->>'staff' AS staff,
+           count(*) AS booked
+    FROM call_events e
+    JOIN calls c ON c.tenant_id = e.tenant_id AND c.id = e.call_id
+    WHERE {_CALLS_IN_WINDOW} AND {_NEW_BOOKING}
+    GROUP BY 1, 2
+    """  # noqa: S608 - joins constants; values are bound parameters
+)
 
 
 class CallRepository:
@@ -204,6 +222,28 @@ class CallRepository:
             _ACTIVITY_BY_DAY, {"start": start, "end": end, "zone": zone}
         )
         return [dict(row) for row in rows.mappings().all()]
+
+    async def activity_by_hour(
+        self, start: datetime, end: datetime, zone: str
+    ) -> list[dict[str, Any]]:
+        rows = await self._session.execute(
+            _ACTIVITY_BY_HOUR, {"start": start, "end": end, "zone": zone}
+        )
+        return [dict(row) for row in rows.mappings().all()]
+
+    async def activity_bookings(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        rows = await self._session.execute(_ACTIVITY_BOOKINGS, {"start": start, "end": end})
+        return [dict(row) for row in rows.mappings().all()]
+
+    async def add_past_call(
+        self, call: Call, events: Sequence[CallEvent], handoff: Handoff | None
+    ) -> None:
+        self._session.add(call)
+        await self._session.flush()
+        self._session.add_all(events)
+        if handoff is not None:
+            self._session.add(handoff)
+        await self._session.flush()
 
     # --- Events ---------------------------------------------------------------
 

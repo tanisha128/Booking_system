@@ -27,6 +27,16 @@ class DayRead(ResponseModel):
     booked: int
 
 
+class HourRead(ResponseModel):
+    hour: int  # 0-23 on the clinic's clock: 9 is from 9:00 to 9:59
+    calls: int
+
+
+class CountRead(ResponseModel):
+    name: str | None  # None for bookings logged before their names were kept
+    count: int
+
+
 class SummaryRead(ResponseModel):
     start: datetime
     end: datetime
@@ -44,3 +54,6 @@ class SummaryRead(ResponseModel):
     voice_latency: VoiceLatencyRead
     tool_latency: LatencyRead
     by_day: list[DayRead]
+    by_hour: list[HourRead]  # all 24 hours, quiet ones included
+    booked_by_service: list[CountRead]  # the agent's new bookings, most booked first
+    booked_by_staff: list[CountRead]

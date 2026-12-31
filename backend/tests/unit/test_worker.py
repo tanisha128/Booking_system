@@ -33,6 +33,7 @@ def test_worker_settings_load_from_environment(monkeypatch: pytest.MonkeyPatch) 
         "cron:expire_holds",
         "cron:send_messages",
         "cron:queue_reminders",
+        "cron:remove_guest_clinics",
     ]
     assert (settings.redis_settings.host, settings.redis_settings.port) == ("cache", 6380)
     assert settings.redis_settings.database == 2

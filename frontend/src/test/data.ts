@@ -81,6 +81,19 @@ export function summary(overrides: Partial<Summary> = {}): Summary {
       { day: "2026-11-08", calls: 0, handed_off: 0, booked: 0 },
       { day: "2026-11-09", calls: 2, handed_off: 0, booked: 1 },
     ],
+    by_hour: Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      calls: ({ 9: 2, 10: 3, 11: 4, 14: 1, 16: 2 } as Record<number, number>)[hour] ?? 0,
+    })),
+    booked_by_service: [
+      { name: "Consultation", count: 4 },
+      { name: "Checkup", count: 2 },
+      { name: null, count: 1 },
+    ],
+    booked_by_staff: [
+      { name: "Dr. Rao", count: 5 },
+      { name: "Dr. Mehta", count: 2 },
+    ],
     ...overrides,
   };
 }

@@ -126,17 +126,20 @@ export function StatTile({
   value,
   detail,
   icon,
+  change,
 }: {
   label: string;
   value: string;
   detail?: string;
   icon?: ReactNode;
+  /** How it compares with before, under the value. */
+  change?: ReactNode;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="shadow-card rounded-xl border border-line bg-surface p-4"
+      className="shadow-card flex flex-col rounded-xl border border-line bg-surface p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-medium text-ink-2">{label}</p>
@@ -149,8 +152,15 @@ export function StatTile({
       <p className="tabular mt-2 text-3xl font-semibold tracking-tight">
         {value}
       </p>
+      {change !== undefined && <div className="mt-1.5 min-h-4">{change}</div>}
       {detail !== undefined && (
-        <p className="mt-1 text-xs text-muted">{detail}</p>
+        <>
+          {/* Pushes the details down, so they line up across a row of tiles. */}
+          <span aria-hidden className="grow" />
+          <p className="mt-3 border-t border-line pt-2.5 text-xs text-muted">
+            {detail}
+          </p>
+        </>
       )}
     </div>
   );

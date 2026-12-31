@@ -18,6 +18,7 @@ from receptionist.modules.agent.router import router as agent_router
 from receptionist.modules.analytics.router import router as analytics_router
 from receptionist.modules.calls.router import router as calls_router
 from receptionist.modules.catalog.router import router as catalog_router
+from receptionist.modules.guest.router import router as guest_router
 from receptionist.modules.messaging.router import router as messaging_router
 from receptionist.modules.scheduling.router import router as scheduling_router
 from receptionist.modules.telephony.providers import create_voice_providers
@@ -72,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     api_v1 = APIRouter(prefix="/api/v1")
     api_v1.include_router(tenancy_router)
+    api_v1.include_router(guest_router)
     api_v1.include_router(catalog_router)
     api_v1.include_router(scheduling_router)
     api_v1.include_router(calls_router)

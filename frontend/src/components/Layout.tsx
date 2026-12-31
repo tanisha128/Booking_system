@@ -7,13 +7,13 @@ import {
   CalendarIcon,
   HeadsetIcon,
   InboxIcon,
-  MessageIcon,
   MicIcon,
   OverviewIcon,
   PhoneIcon,
   SettingsIcon,
   SignOutIcon,
 } from "./icons";
+import { GuestBanner } from "./GuestBanner";
 import { Button } from "./ui";
 
 interface NavItem {
@@ -29,7 +29,6 @@ const MANAGER_NAV: NavItem[] = [
   { to: "/bookings", label: "Bookings", icon: CalendarIcon },
   { to: "/calls", label: "Calls", icon: PhoneIcon },
   { to: "/handoffs", label: "Handoffs", icon: HeadsetIcon },
-  { to: "/messages", label: "Messages", icon: MessageIcon },
   { to: "/requests", label: "Change requests", icon: InboxIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
@@ -69,6 +68,9 @@ export function Layout() {
   const { signOut } = useAuth();
   const manages = canManage(me.role);
   const nav = manages ? MANAGER_NAV : STAFF_NAV;
+  const guestUntil = me.tenant.guest_until;
+  // A guest's login is made up too: there's no address worth showing.
+  const who = guestUntil === null ? me.email : "Guest visitor";
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[15rem_1fr]">
@@ -109,10 +111,10 @@ export function Layout() {
               aria-hidden="true"
               className="grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-xs font-semibold text-ink-2"
             >
-              {me.email.charAt(0).toUpperCase()}
+              {who.charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">{me.email}</p>
+              <p className="truncate text-sm">{who}</p>
               <p className="text-xs text-muted capitalize">{me.role}</p>
             </div>
           </div>
@@ -127,6 +129,7 @@ export function Layout() {
         </div>
       </aside>
       <main className="mx-auto w-full max-w-6xl min-w-0 px-4 py-6 sm:px-8 lg:py-8">
+        {guestUntil !== null && <GuestBanner until={guestUntil} />}
         <Outlet />
       </main>
     </div>

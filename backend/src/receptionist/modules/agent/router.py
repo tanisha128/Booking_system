@@ -9,7 +9,14 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Request
 
-from receptionist.core.deps import OWNER_OR_MANAGER, PrincipalDep, SessionFactoryDep
+from receptionist.core.deps import (
+    OWNER_OR_MANAGER,
+    PrincipalDep,
+    RedisDep,
+    SessionFactoryDep,
+    SettingsDep,
+)
+from receptionist.core.errors import TooManyRequestsError
 from receptionist.integrations.llm.base import LLMClient
 from receptionist.modules.agent.schemas import (
     AgentReply,
@@ -18,6 +25,7 @@ from receptionist.modules.agent.schemas import (
     StartedCall,
 )
 from receptionist.modules.agent.service import AgentService
+from receptionist.modules.guest.service import TEST_CALLS_USED_UP, allow_test_call
 
 router = APIRouter(prefix="/agent", tags=["agent"], dependencies=[OWNER_OR_MANAGER])
 
@@ -34,7 +42,16 @@ AgentServiceDep = Annotated[AgentService, Depends(_agent_service)]
 
 
 @router.post("/calls", status_code=201)
-async def start_call(request: StartCallRequest, agent: AgentServiceDep) -> StartedCall:
+async def start_call(
+    request: StartCallRequest,
+    agent: AgentServiceDep,
+    sessions: SessionFactoryDep,
+    redis: RedisDep,
+    settings: SettingsDep,
+    principal: PrincipalDep,
+) -> StartedCall:
+    if not await allow_test_call(sessions, redis, settings, principal.tenant_id):
+        raise TooManyRequestsError(TEST_CALLS_USED_UP)
     call = await agent.start_call(request.caller_phone)
     return StartedCall(call_id=call.id)
 

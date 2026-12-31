@@ -128,3 +128,15 @@ export const PlusIcon = (props: Props) => (
     <path d="M12 5v14M5 12h14" />
   </Icon>
 );
+
+export const TrendUpIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M7 17 17 7M9 7h8v8" />
+  </Icon>
+);
+
+export const TrendDownIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M7 7l10 10M17 9v8H9" />
+  </Icon>
+);

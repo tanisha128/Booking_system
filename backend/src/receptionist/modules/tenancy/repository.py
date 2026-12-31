@@ -28,6 +28,18 @@ async def find_login_record(session: AsyncSession, email: str) -> LoginRecord | 
     return LoginRecord(*row) if row else None
 
 
+async def count_live_guest_tenants(session: AsyncSession) -> int:
+    """Sample clinics not yet expired, across all visitors (a SECURITY DEFINER function)."""
+    count: int | None = await session.scalar(text("SELECT live_guest_tenants()"))
+    return count or 0
+
+
+async def delete_expired_guest_tenants(session: AsyncSession) -> int:
+    """Remove sample clinics whose time is up, with everything in them. Never a real one."""
+    removed: int | None = await session.scalar(text("SELECT delete_expired_guest_tenants()"))
+    return removed or 0
+
+
 async def find_tenant_by_phone_number(session: AsyncSession, e164: str) -> uuid.UUID | None:
     """Pre-tenant lookup for inbound calls: the dialed number identifies the tenant."""
     tenant_id: uuid.UUID | None = await session.scalar(

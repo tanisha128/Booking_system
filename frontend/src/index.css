@@ -1886,6 +1886,37 @@ body {
   align-items: center;
   gap: 1.1rem;
 }
+.hero-guest {
+  margin-top: 1.1rem;
+  font-size: 14px;
+  text-align: center;
+  color: rgb(246 241 228 / 0.72);
+}
+.hero-guest button {
+  text-decoration: underline;
+  text-decoration-color: rgb(246 241 228 / 0.35);
+  text-underline-offset: 4px;
+  transition: color 0.2s, text-decoration-color 0.2s;
+}
+.hero-guest button:hover:not(:disabled) {
+  color: var(--cream);
+  text-decoration-color: var(--gold);
+}
+.hero-guest button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.hero-guest [role="alert"] {
+  display: block;
+  margin-top: 0.4rem;
+  color: #ffb4a8;
+}
+@media (min-width: 900px) {
+  .hero-copy .hero-guest {
+    text-align: left;
+  }
+}
 .hear-btn {
   display: inline-flex;
   align-items: center;

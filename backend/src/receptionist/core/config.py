@@ -97,6 +97,15 @@ class Settings(BaseSettings):
     android_sms_password: SecretStr | None = None
     sms_timeout_seconds: float = Field(default=10, gt=0)
 
+    # Guest visits: "Try as guest" gives each visitor their own sample clinic with made-up
+    # data, deleted after GUEST_HOURS. The limits keep one visitor from filling the database
+    # or using up the AI allowance that test calls share with the real clinics.
+    guest_mode: bool = True
+    guest_hours: int = Field(default=24, ge=1, le=24 * 7)
+    guest_clinics_max: int = Field(default=100, ge=1)  # alive at once, across all visitors
+    guest_clinics_per_ip_per_hour: int = Field(default=5, ge=1)
+    guest_test_calls_per_day: int = Field(default=5, ge=0)  # across all guests together
+
     @model_validator(mode="after")
     def _require_the_phone_for_android_sms(self) -> Self:
         if self.sms_provider != "android":

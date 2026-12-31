@@ -113,6 +113,28 @@ export interface paths {
         patch: operations["update_tenant_api_v1_tenant_patch"];
         trace?: never;
     };
+    "/api/v1/auth/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Guest
+         * @description Explore a sample clinic of your own, full of made-up data, without signing up.
+         *
+         *     It is deleted after GUEST_HOURS. The token signs you in as its owner.
+         */
+        post: operations["start_guest_api_v1_auth_guest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff": {
         parameters: {
             query?: never;
@@ -1080,6 +1102,13 @@ export interface components {
              */
             phone: string;
         };
+        /** CountRead */
+        CountRead: {
+            /** Name */
+            name: string | null;
+            /** Count */
+            count: number;
+        };
         /** CustomerInput */
         CustomerInput: {
             /** Phone */
@@ -1152,6 +1181,13 @@ export interface components {
          * @enum {string}
          */
         HandoffStatus: "open" | "claimed" | "resolved";
+        /** HourRead */
+        HourRead: {
+            /** Hour */
+            hour: number;
+            /** Calls */
+            calls: number;
+        };
         /** LatencyRead */
         LatencyRead: {
             /** Count */
@@ -1446,6 +1482,12 @@ export interface components {
             tool_latency: components["schemas"]["LatencyRead"];
             /** By Day */
             by_day: components["schemas"]["DayRead"][];
+            /** By Hour */
+            by_hour: components["schemas"]["HourRead"][];
+            /** Booked By Service */
+            booked_by_service: components["schemas"]["CountRead"][];
+            /** Booked By Staff */
+            booked_by_staff: components["schemas"]["CountRead"][];
         };
         /** TenantRead */
         TenantRead: {
@@ -1458,6 +1500,8 @@ export interface components {
             name: string;
             /** Timezone */
             timezone: string;
+            /** Guest Until */
+            guest_until: string | null;
         };
         /** TenantUpdate */
         TenantUpdate: {
@@ -1761,6 +1805,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_guest_api_v1_auth_guest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
                 };
             };
         };

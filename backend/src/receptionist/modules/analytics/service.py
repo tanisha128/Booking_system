@@ -1,18 +1,22 @@
 """The overview: how calls went. Built from the call log, which the calls module owns."""
 
 import uuid
+from collections import Counter
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from receptionist.core.errors import InvalidRequestError
 from receptionist.modules.analytics.schemas import (
+    CountRead,
     DayRead,
+    HourRead,
     LatencyRead,
     SummaryRead,
     VoiceLatencyRead,
 )
-from receptionist.modules.calls.schemas import CallActivity
+from receptionist.modules.calls.schemas import ActivityBooking, CallActivity
 from receptionist.modules.calls.service import CallService
 from receptionist.modules.tenancy.service import TenancyService
 
@@ -65,6 +69,9 @@ class AnalyticsService:
                 p95_ms=activity.tool_p95_ms,
             ),
             by_day=self._by_day(activity, start.astimezone(zone).date(), _last_day(end, zone)),
+            by_hour=_by_hour(activity),
+            booked_by_service=_ranked(activity.bookings, "service"),
+            booked_by_staff=_ranked(activity.bookings, "staff"),
         )
 
     def _by_day(self, activity: CallActivity, first: date, last: date) -> list[DayRead]:
@@ -74,6 +81,21 @@ class AnalyticsService:
             found.get(day, DayRead(day=day, calls=0, handed_off=0, booked=0))
             for day in _days(first, last)
         ]
+
+
+def _by_hour(activity: CallActivity) -> list[HourRead]:
+    """Every hour of the day, including the quiet ones."""
+    found = {hour.hour: hour.calls for hour in activity.by_hour}
+    return [HourRead(hour=hour, calls=found.get(hour, 0)) for hour in range(24)]
+
+
+def _ranked(bookings: list[ActivityBooking], by: Literal["service", "staff"]) -> list[CountRead]:
+    """Most booked first; ties by name, with bookings that have no name last."""
+    counts: Counter[str | None] = Counter()
+    for booking in bookings:
+        counts[getattr(booking, by)] += booking.booked
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0] is None, item[0] or ""))
+    return [CountRead(name=name, count=count) for name, count in ranked]
 
 
 def _last_day(end: datetime, zone: object) -> date:

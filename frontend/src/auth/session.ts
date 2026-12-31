@@ -13,6 +13,8 @@ export interface AuthContextValue {
   state: AuthState;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (details: Signup) => Promise<void>;
+  /** Signs in to a new sample clinic: no account, deleted after a day. */
+  visitAsGuest: () => Promise<void>;
   signOut: () => void;
 }
 

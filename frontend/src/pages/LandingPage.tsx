@@ -9,6 +9,7 @@ import { CheckIcon } from "../components/icons";
 import { Mark, SiteNav } from "../components/SiteNav";
 import { Terrain } from "../components/Terrain";
 import { TransitionLink } from "../components/TransitionLink";
+import { useGuestVisit } from "../auth/useGuestVisit";
 import { useGreeting } from "../lib/greeting";
 import { motionAllowed } from "../lib/motion";
 
@@ -355,6 +356,21 @@ function Showcase() {
   );
 }
 
+/** For a recruiter or a curious clinic: straight into a sample clinic, no account. */
+function GuestLink() {
+  const { start, busy, error } = useGuestVisit();
+  return (
+    <p className="hero-guest">
+      <button type="button" disabled={busy} onClick={() => void start()}>
+        {busy
+          ? "Setting up your sample clinic…"
+          : "Just looking? Explore a sample clinic, no sign-up"}
+      </button>
+      {error !== null && <span role="alert">{error}</span>}
+    </p>
+  );
+}
+
 export function LandingPage() {
   const root = useRef<HTMLDivElement>(null);
   const voice = useRef(0);
@@ -428,6 +444,7 @@ export function LandingPage() {
               </TransitionLink>
               <HearButton state={greeting.state} onToggle={greeting.toggle} />
             </div>
+            <GuestLink />
           </div>
         </div>
         <a

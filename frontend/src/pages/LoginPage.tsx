@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation } from "react-router";
 import { messageOf } from "../api/client";
 import { useAuth } from "../auth/session";
 import { AuthShell } from "../components/AuthShell";
+import { GuestEntry } from "../components/GuestEntry";
 import { Field, TextInput } from "../components/ui";
 
 export function LoginPage() {
@@ -92,6 +93,7 @@ export function LoginPage() {
           Sign up
         </Link>
       </p>
+      <GuestEntry />
     </AuthShell>
   );
 }

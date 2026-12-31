@@ -74,6 +74,7 @@ export const TENANT = {
   id: "t-1",
   name: "Sunrise Dental",
   timezone: "Asia/Kolkata",
+  guest_until: null as string | null,
 };
 
 export function meAs(role: Me["role"], staffId: string | null = null): Me {

@@ -235,6 +235,9 @@ async def test_only_the_expected_functions_bypass_rls(
         # The worker's "which clinics have texts to handle?": tenant ids only, no rows.
         "tenants_with_bookings_soon",
         "tenants_with_messages_to_send",
+        # Guest visits: a count of sample clinics, and deleting only expired sample clinics.
+        "live_guest_tenants",
+        "delete_expired_guest_tenants",
     }
 
 

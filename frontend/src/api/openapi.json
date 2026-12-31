@@ -229,6 +229,28 @@
         ]
       }
     },
+    "/api/v1/auth/guest": {
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Start Guest",
+        "description": "Explore a sample clinic of your own, full of made-up data, without signing up.\n\nIt is deleted after GUEST_HOURS. The token signs you in as its owner.",
+        "operationId": "start_guest_api_v1_auth_guest_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff": {
       "get": {
         "tags": [
@@ -3318,6 +3340,31 @@
         "title": "CheckMessageCreate",
         "description": "A test text, to check the phone sends."
       },
+      "CountRead": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "CountRead"
+      },
       "CustomerInput": {
         "properties": {
           "phone": {
@@ -3504,6 +3551,24 @@
           "resolved"
         ],
         "title": "HandoffStatus"
+      },
+      "HourRead": {
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hour",
+          "calls"
+        ],
+        "title": "HourRead"
       },
       "LatencyRead": {
         "properties": {
@@ -4231,6 +4296,27 @@
             },
             "type": "array",
             "title": "By Day"
+          },
+          "by_hour": {
+            "items": {
+              "$ref": "#/components/schemas/HourRead"
+            },
+            "type": "array",
+            "title": "By Hour"
+          },
+          "booked_by_service": {
+            "items": {
+              "$ref": "#/components/schemas/CountRead"
+            },
+            "type": "array",
+            "title": "Booked By Service"
+          },
+          "booked_by_staff": {
+            "items": {
+              "$ref": "#/components/schemas/CountRead"
+            },
+            "type": "array",
+            "title": "Booked By Staff"
           }
         },
         "type": "object",
@@ -4250,7 +4336,10 @@
           "interruptions",
           "voice_latency",
           "tool_latency",
-          "by_day"
+          "by_day",
+          "by_hour",
+          "booked_by_service",
+          "booked_by_staff"
         ],
         "title": "SummaryRead"
       },
@@ -4268,13 +4357,26 @@
           "timezone": {
             "type": "string",
             "title": "Timezone"
+          },
+          "guest_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guest Until"
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "timezone"
+          "timezone",
+          "guest_until"
         ],
         "title": "TenantRead"
       },

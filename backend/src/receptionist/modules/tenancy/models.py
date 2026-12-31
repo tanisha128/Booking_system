@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import CheckConstraint, ForeignKeyConstraint, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column
@@ -21,6 +22,8 @@ class Tenant(IdMixin, CreatedAtMixin, Base):
 
     name: Mapped[str]
     timezone: Mapped[str]  # IANA name, e.g. "Asia/Kolkata"; working hours are local to it
+    # Set only on a visitor's sample clinic, which is deleted once this time has passed.
+    guest_until: Mapped[datetime | None]
 
 
 class User(IdMixin, TenantMixin, CreatedAtMixin, Base):

@@ -16,6 +16,7 @@ from receptionist.core.errors import (
 from receptionist.modules.calls.models import (
     Call,
     CallChannel,
+    CallEvent,
     CallEventType,
     CallStatus,
     Handoff,
@@ -24,12 +25,15 @@ from receptionist.modules.calls.models import (
 )
 from receptionist.modules.calls.repository import CallRepository
 from receptionist.modules.calls.schemas import (
+    ActivityBooking,
     ActivityDay,
+    ActivityHour,
     CallActivity,
     CallEventRead,
     CallListItem,
     CallRead,
     HandoffRead,
+    PastCall,
 )
 from receptionist.modules.customers.schemas import CustomerInput
 from receptionist.modules.customers.service import CustomerService
@@ -54,6 +58,7 @@ class CallService:
     """
 
     def __init__(self, session: AsyncSession, tenant_id: uuid.UUID) -> None:
+        self._tenant_id = tenant_id
         self._repository = CallRepository(session, tenant_id)
         self._customers = CustomerService(session, tenant_id)
         self._scheduling = SchedulingService(session, tenant_id)
@@ -116,6 +121,52 @@ class CallService:
         await self.record_event(call_id, CallEventType.CALL_ENDED, {"status": status.value})
         return CallRead.model_validate(call)
 
+    async def add_past_call(self, past: PastCall) -> uuid.UUID:
+        """Load a call that already happened, with its events and handoff at their own times.
+
+        For sample clinics: the live path stamps everything with the database clock instead.
+        """
+        call_id = uuid.uuid4()
+        tenant_id = self._tenant_id
+        call = Call(
+            id=call_id,
+            tenant_id=tenant_id,
+            channel=CallChannel.WEBRTC,
+            status=CallStatus.COMPLETED,
+            caller_phone=past.caller_phone,
+            customer_id=past.customer_id,
+            started_at=past.started_at,
+            ended_at=past.ended_at,
+            next_event_seq=len(past.events),
+        )
+        events = [
+            CallEvent(
+                tenant_id=tenant_id,
+                call_id=call_id,
+                seq=seq,
+                type=event.type,
+                payload=event.payload,
+                latency_ms=event.latency_ms,
+                occurred_at=event.at,
+            )
+            for seq, event in enumerate(past.events)
+        ]
+        handoff = None
+        if past.handoff is not None:
+            handoff = Handoff(
+                tenant_id=tenant_id,
+                call_id=call_id,
+                reason=past.handoff.reason,
+                status=past.handoff.status,
+                assigned_user_id=past.handoff.assigned_user_id,
+                notes=past.handoff.notes,
+                resolved_at=past.handoff.resolved_at,
+                created_at=past.handoff.at,
+                updated_at=past.handoff.resolved_at or past.handoff.at,
+            )
+        await self._repository.add_past_call(call, events, handoff)
+        return call_id
+
     async def record_event(
         self,
         call_id: uuid.UUID,
@@ -174,6 +225,14 @@ class CallService:
             by_day=[
                 ActivityDay(**day)
                 for day in await self._repository.activity_by_day(start, end, zone)
+            ],
+            by_hour=[
+                ActivityHour(**hour)
+                for hour in await self._repository.activity_by_hour(start, end, zone)
+            ],
+            bookings=[
+                ActivityBooking(**booking)
+                for booking in await self._repository.activity_bookings(start, end)
             ],
         )
 

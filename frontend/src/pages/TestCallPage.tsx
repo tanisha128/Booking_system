@@ -126,7 +126,11 @@ export function TestCallPage() {
     <>
       <PageHeader
         title="Test call"
-        description={`Call ${me.tenant.name}'s receptionist from this computer, the way a patient would on the phone.`}
+        description={
+          me.tenant.guest_until === null
+            ? `Call ${me.tenant.name}'s receptionist from this computer, the way a patient would on the phone.`
+            : `Call ${me.tenant.name}'s receptionist from this computer, the way a patient would on the phone. Guests share a few test calls a day, so keep it short.`
+        }
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:items-start">
         <Card>

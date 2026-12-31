@@ -18,6 +18,7 @@ from typing import Any, cast
 from fastapi import APIRouter, WebSocket
 from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
@@ -26,6 +27,7 @@ from receptionist.core.errors import UnauthenticatedError
 from receptionist.core.security import Principal, Role, decode_access_token
 from receptionist.integrations.llm.base import LLMClient
 from receptionist.modules.agent.service import AgentService
+from receptionist.modules.guest.service import TEST_CALLS_USED_UP, allow_test_call
 from receptionist.modules.telephony.providers import VoiceProviders
 from receptionist.modules.telephony.schemas import (
     NEEDS_COUNTRY_CODE,
@@ -226,6 +228,10 @@ async def voice_call(websocket: WebSocket) -> None:
     settings = cast(Settings, state.settings)
     if state.voice_calls >= settings.voice_max_concurrent_calls:
         await websocket.close(CLOSE_BUSY, "Too many voice calls right now.")
+        return
+    sessions = cast(async_sessionmaker[AsyncSession], state.session_factory)
+    if not await allow_test_call(sessions, cast(Redis, state.redis), settings, principal.tenant_id):
+        await websocket.close(CLOSE_BUSY, TEST_CALLS_USED_UP)
         return
     state.voice_calls += 1
     try:

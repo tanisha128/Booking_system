@@ -209,6 +209,7 @@ async def _hand_off(
 
 
 BOOKED = {"ok": True, "booking": "a1b2c3", "status": "confirmed"}
+CHECKUP_WITH_RAO = {"service": "Checkup", "staff": "Dr. Rao"}
 
 
 async def _set_timezone(sessions: Sessions, tenant: SeededTenant, zone: str) -> None:
@@ -229,7 +230,7 @@ async def clinic(app_sessions: Sessions, integration_settings: Settings) -> Clin
     # Midnight on March 1st, the very start of the window, and still February in UTC.
     # A new booking, four spoken turns (one never reached audio), one interruption.
     a = await _call(s, tenant, _local(1, 0), seconds=120)
-    await _tool(s, tenant, a, "confirm_booking", BOOKED, 40)
+    await _tool(s, tenant, a, "confirm_booking", {**BOOKED, **CHECKUP_WITH_RAO}, 40)
     await _turn(s, tenant, a, 1000, stt_ms=100, agent_ms=500, first_audio_ms=50)
     await _turn(s, tenant, a, 2000, stt_ms=200, agent_ms=600, first_audio_ms=60)
     await _turn(s, tenant, a, 3000, stt_ms=300, agent_ms=700, first_audio_ms=70)
@@ -363,6 +364,59 @@ async def test_summary_fills_quiet_days_with_zeros(api: httpx2.AsyncClient, clin
     assert isinstance(days, list)
     assert [day["day"] for day in days] == [f"2026-01-0{n}" for n in range(1, 8)]
     assert all(day["calls"] == day["handed_off"] == day["booked"] == 0 for day in days)
+    assert summary["by_hour"] == [{"hour": hour, "calls": 0} for hour in range(24)]
+    assert summary["booked_by_service"] == summary["booked_by_staff"] == []
+
+
+async def test_summary_counts_calls_by_the_hour_on_the_clinics_clock(
+    api: httpx2.AsyncClient, clinic: Clinic
+) -> None:
+    summary = await _summary(api, clinic.owner, MARCH_1_TO_3)
+
+    hours = summary["by_hour"]
+    assert isinstance(hours, list)
+    assert [hour["hour"] for hour in hours] == list(range(24))
+    # Midnight, 1 AM and noon in Kolkata: 18:30, 19:30 and 06:30 in UTC.
+    assert {hour["hour"]: hour["calls"] for hour in hours if hour["calls"]} == {0: 1, 1: 1, 12: 1}
+
+
+async def test_summary_says_what_callers_booked(api: httpx2.AsyncClient, clinic: Clinic) -> None:
+    summary = await _summary(api, clinic.owner, MARCH_1_TO_3)
+
+    # Only the new booking: not the move, the repeat, or the calls outside the window.
+    assert summary["booked_by_service"] == [{"name": "Checkup", "count": 1}]
+    assert summary["booked_by_staff"] == [{"name": "Dr. Rao", "count": 1}]
+
+
+async def test_what_callers_booked_comes_most_booked_first(
+    app_sessions: Sessions, api: httpx2.AsyncClient, integration_settings: Settings
+) -> None:
+    s = app_sessions
+    tenant = await seed_tenant(s)
+    call = await _call(s, tenant, datetime(2026, 3, 10, 9, tzinfo=ZoneInfo("UTC")), seconds=300)
+    consultation = {"service": "Consultation"}
+    for result in (
+        {**BOOKED, **CHECKUP_WITH_RAO},
+        {**BOOKED, **consultation, "staff": "Dr. Mehta"},
+        {**BOOKED, **consultation, "staff": "Dr. Rao"},
+        BOOKED,  # logged before the names were kept
+        {**BOOKED, **consultation, "staff": "Dr. Mehta", "moved": True},
+    ):
+        await _tool(s, tenant, call, "confirm_booking", result, 40)
+
+    window = {"start": "2026-03-10T00:00:00Z", "end": "2026-03-11T00:00:00Z"}
+    summary = await _summary(api, auth(integration_settings, tenant), window)
+
+    assert summary["booked_by_service"] == [
+        {"name": "Consultation", "count": 2},
+        {"name": "Checkup", "count": 1},
+        {"name": None, "count": 1},
+    ]
+    assert summary["booked_by_staff"] == [
+        {"name": "Dr. Rao", "count": 2},
+        {"name": "Dr. Mehta", "count": 1},
+        {"name": None, "count": 1},
+    ]
 
 
 async def test_summary_only_sees_its_own_business(api: httpx2.AsyncClient, clinic: Clinic) -> None:

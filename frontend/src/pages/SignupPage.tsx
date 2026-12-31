@@ -5,6 +5,7 @@ import { Link, Navigate } from "react-router";
 import { messageOf } from "../api/client";
 import { useAuth } from "../auth/session";
 import { AuthShell } from "../components/AuthShell";
+import { GuestEntry } from "../components/GuestEntry";
 import { Field, Select, TextInput } from "../components/ui";
 
 /** The same minimum the server enforces, so the browser can say so before sending. */
@@ -157,6 +158,7 @@ export function SignupPage() {
           Log in
         </Link>
       </p>
+      <GuestEntry />
     </AuthShell>
   );
 }

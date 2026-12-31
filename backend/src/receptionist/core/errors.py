@@ -54,6 +54,12 @@ class ConflictError(AppError):
     default_message = "The request conflicts with the current state."
 
 
+class TooManyRequestsError(AppError):
+    code = "too_many_requests"
+    status_code = 429
+    default_message = "Too many requests. Try again later."
+
+
 class InvalidCredentialsError(UnauthenticatedError):
     code = "invalid_credentials"
     default_message = "The email or password is incorrect."

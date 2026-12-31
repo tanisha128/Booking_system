@@ -47,6 +47,7 @@ REMINDER_BATCH = 100
 
 _NOT_SENT_BY_OUTBOX = "No phone is connected, so this message was kept in the outbox only."
 _TOO_LATE = "Not sent: the appointment had already started."
+_NOT_SENT_FOR_SAMPLE = "Not sent: this is a sample clinic, and its texts never leave the outbox."
 
 
 def _utc_now() -> datetime:
@@ -189,8 +190,13 @@ class MessagingService:
         """Hand queued messages to the sender. Returns how many it accepted."""
         handed = 0
         now = self._now()
+        # A sample clinic's patients are made up, and its numbers may well be someone's real one.
+        sample = await self._tenancy.is_guest()
         for message in await self._repository.due_for_sending(now, SEND_BATCH):
-            if not sender.sends:
+            if sample:
+                message.status = MessageStatus.NOT_SENT
+                message.error = _NOT_SENT_FOR_SAMPLE
+            elif not sender.sends:
                 message.status = MessageStatus.NOT_SENT
                 message.provider = sender.provider
                 message.error = _NOT_SENT_BY_OUTBOX

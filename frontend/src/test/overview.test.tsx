@@ -1,11 +1,12 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { summary } from "./data";
+import type { Sent } from "./fakeApi";
 import { fakeApi, freezeNow, meAs, renderApp } from "./fakeApi";
 
-function overviewApi(data = summary()) {
+function overviewApi(data: unknown = summary()) {
   return fakeApi({
     "GET /api/v1/auth/me": meAs("owner"),
     "GET /api/v1/handoffs": [],
@@ -34,13 +35,99 @@ describe("the overview", () => {
     renderApp("/");
 
     await screen.findByRole("group", { name: "Booked by the agent" });
-    const [request] = api.calls("GET", "/api/v1/analytics/summary");
-    expect(request?.query.get("start")).toBe("2026-11-03T18:30:00.000Z"); // 4 Nov, 00:00
-    expect(request?.query.get("end")).toBe("2026-11-10T18:30:00.000Z"); // 11 Nov, 00:00
+    const asked = () =>
+      api
+        .calls("GET", "/api/v1/analytics/summary")
+        .map((sent) => [sent.query.get("start"), sent.query.get("end")]);
+    // 4 Nov, 00:00 until 11 Nov, 00:00, and the seven days before it to compare with.
+    expect(asked()).toContainEqual(["2026-11-03T18:30:00.000Z", "2026-11-10T18:30:00.000Z"]);
+    expect(asked()).toContainEqual(["2026-10-27T18:30:00.000Z", "2026-11-03T18:30:00.000Z"]);
 
     await userEvent.click(screen.getByRole("button", { name: "Last 30 days" }));
-    const last = api.calls("GET", "/api/v1/analytics/summary").at(-1);
-    expect(last?.query.get("start")).toBe("2026-10-11T18:30:00.000Z");
+    await waitFor(() => {
+      expect(asked()).toContainEqual(["2026-10-11T18:30:00.000Z", "2026-11-10T18:30:00.000Z"]);
+    });
+    expect(asked()).toContainEqual(["2026-09-11T18:30:00.000Z", "2026-10-11T18:30:00.000Z"]);
+  });
+
+  it("compares each number with the same number of days just before", async () => {
+    freezeNow("2026-11-09T20:00:00Z");
+    const earlier = summary({
+      calls: 9,
+      handoff_rate: 0.4,
+      voice_latency: {
+        total: { count: 30, median_ms: 2600, p95_ms: 3500 },
+        speech_to_text_median_ms: 350,
+        agent_median_ms: 1400,
+        first_audio_median_ms: 150,
+      },
+    });
+    overviewApi((sent: Sent) =>
+      sent.query.get("start") === "2026-10-27T18:30:00.000Z" ? earlier : summary(),
+    );
+    renderApp("/");
+
+    const tile = (label: string) => screen.getByRole("group", { name: label });
+    await waitFor(() => {
+      expect(tile("Calls")).toHaveTextContent("3 more than the 7 days before");
+    });
+    expect(tile("Booked by the agent")).toHaveTextContent("Same as the 7 days before");
+    expect(tile("Handed to staff")).toHaveTextContent("Down from 40% in the 7 days before");
+    expect(tile("Typical reply time")).toHaveTextContent("300 ms faster than the 7 days before");
+  });
+
+  it("shows the busiest hours of the day, and the same as a table", async () => {
+    overviewApi();
+    renderApp("/");
+
+    const busiest = await screen.findByText("11 AM – 12 PM");
+    expect(busiest.parentElement).toHaveTextContent("Busiest 11 AM – 12 PM · 4 calls");
+
+    await userEvent.click(screen.getByRole("button", { name: "Show as table, calls by hour" }));
+    const rows = within(screen.getByRole("table", { name: "Calls by hour of the day" })).getAllByRole(
+      "row",
+    );
+    expect(rows).toHaveLength(13); // a header, then 8 AM until 8 PM
+    expect(rows[1]).toHaveTextContent(/8 AM – 9 AM\s*0/);
+    expect(rows[4]).toHaveTextContent(/11 AM – 12 PM\s*4/);
+  });
+
+  it("stretches the hours to take in early and late calls", async () => {
+    const hours = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      calls: hour === 6 || hour === 21 ? 1 : 0,
+    }));
+    overviewApi(summary({ by_hour: hours }));
+    renderApp("/");
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Show as table, calls by hour" }),
+    );
+    const rows = within(screen.getByRole("table", { name: "Calls by hour of the day" })).getAllByRole(
+      "row",
+    );
+    expect(rows[1]).toHaveTextContent("6 AM – 7 AM");
+    expect(rows.at(-1)).toHaveTextContent("9 PM – 10 PM");
+  });
+
+  it("shows what callers booked, by service or by doctor", async () => {
+    overviewApi();
+    renderApp("/");
+
+    const byService = await screen.findByRole("list", { name: "Bookings by service" });
+    const services = within(byService).getAllByRole("listitem");
+    expect(services).toHaveLength(3);
+    // Each row: the name, the share (shown on hover) and the count.
+    expect(services.map((row) => row.textContent)).toEqual([
+      "Consultation57% · 4",
+      "Checkup29% · 2",
+      "Name not recorded14% · 1",
+    ]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Doctor" }));
+    const byDoctor = screen.getByRole("list", { name: "Bookings by doctor" });
+    const doctors = within(byDoctor).getAllByRole("listitem");
+    expect(doctors.map((row) => row.textContent)).toEqual(["Dr. Rao71% · 5", "Dr. Mehta29% · 2"]);
   });
 
   it("can show the daily chart as a table", async () => {
@@ -77,7 +164,8 @@ describe("the overview", () => {
       "Caller asked for a person250%",
       "Medical or urgent250%",
     ]);
-    expect(screen.getByText("4")).toBeInTheDocument(); // the total, in the middle
+    // The total, in the middle.
+    expect(screen.getByText("handoffs").parentElement).toHaveTextContent("4handoffs");
 
     await userEvent.click(
       screen.getByRole("button", { name: "Show as table, handoff reasons" }),
@@ -103,6 +191,9 @@ describe("the overview", () => {
         handed_off_calls: 0,
         handoff_rate: null,
         handoffs_by_reason: {},
+        booked_by_agent: 0,
+        booked_by_service: [],
+        booked_by_staff: [],
       }),
     );
     renderApp("/");
@@ -113,5 +204,10 @@ describe("the overview", () => {
     expect(
       screen.getByText("No calls were handed to staff."),
     ).toBeInTheDocument();
+    expect(screen.getByText("Busy times show up once calls come in.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The receptionist booked nothing in this period."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show as table/ })).not.toBeInTheDocument();
   });
 });

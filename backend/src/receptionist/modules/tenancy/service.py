@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -52,7 +53,7 @@ async def login(session: AsyncSession, request: LoginRequest, settings: Settings
         role=Role(record.role),
         staff_id=record.staff_id,
     )
-    return _token(principal, settings)
+    return issue_token(principal, settings)
 
 
 async def signup(
@@ -69,13 +70,13 @@ async def signup(
     async with sessions() as session:
         record = await find_login_record(session, normalize_email(request.email))
     assert record is not None  # noqa: S101  # it was created just above
-    return _token(
+    return issue_token(
         Principal(user_id=record.id, tenant_id=tenant_id, role=Role.OWNER, staff_id=None),
         settings,
     )
 
 
-def _token(principal: Principal, settings: Settings) -> TokenResponse:
+def issue_token(principal: Principal, settings: Settings) -> TokenResponse:
     return TokenResponse(
         access_token=create_access_token(principal, settings),
         expires_in=settings.jwt_ttl_minutes * 60,
@@ -98,13 +99,16 @@ async def provision_tenant(
     timezone: str,
     owner_email: str,
     owner_password: str,
+    guest_until: datetime | None = None,
 ) -> uuid.UUID:
     """Create a tenant and its first owner in one transaction (operator action, see cli.py)."""
     tenant_id = uuid.uuid4()
     password_hash = await asyncio.to_thread(hash_password, owner_password)
     async with tenant_transaction(sessions, tenant_id) as session:
         repository = TenancyRepository(session)
-        await repository.add_tenant(Tenant(id=tenant_id, name=name, timezone=timezone))
+        await repository.add_tenant(
+            Tenant(id=tenant_id, name=name, timezone=timezone, guest_until=guest_until)
+        )
         await repository.add_user(
             User(
                 tenant_id=tenant_id,
@@ -198,3 +202,7 @@ class TenancyService:
 
     async def timezone(self) -> ZoneInfo:
         return ZoneInfo((await self._load()).timezone)
+
+    async def is_guest(self) -> bool:
+        """A visitor's sample clinic: made-up data that must never reach a real phone."""
+        return (await self._load()).guest_until is not None

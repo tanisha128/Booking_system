@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
@@ -52,6 +53,51 @@ class ActivityDay(ResponseModel):
     booked: int
 
 
+class ActivityHour(ResponseModel):
+    hour: int  # 0-23, on the clock in the zone asked for
+    calls: int
+
+
+class ActivityBooking(ResponseModel):
+    """New bookings the agent made, by the names it read back to the caller."""
+
+    service: str | None  # None in calls logged before the names were kept
+    staff: str | None
+    booked: int
+
+
+@dataclass(frozen=True)
+class PastEvent:
+    """One event of a call that already happened, with the time it happened."""
+
+    type: CallEventType
+    at: datetime
+    payload: dict[str, Any] = field(default_factory=dict)
+    latency_ms: int | None = None
+
+
+@dataclass(frozen=True)
+class PastHandoff:
+    reason: HandoffReason
+    at: datetime
+    status: HandoffStatus = HandoffStatus.OPEN
+    resolved_at: datetime | None = None
+    assigned_user_id: uuid.UUID | None = None
+    notes: str | None = None
+
+
+@dataclass(frozen=True)
+class PastCall:
+    """A finished call to load as it happened: sample clinics show a lived-in call log."""
+
+    started_at: datetime
+    ended_at: datetime
+    caller_phone: str
+    customer_id: uuid.UUID | None
+    events: list[PastEvent]
+    handoff: PastHandoff | None = None
+
+
 class CallActivity(ResponseModel):
     """What happened on the calls started in a window, from the replayable log."""
 
@@ -74,6 +120,8 @@ class CallActivity(ResponseModel):
     tool_median_ms: int | None
     tool_p95_ms: int | None
     by_day: list[ActivityDay]
+    by_hour: list[ActivityHour]  # only the hours that had calls
+    bookings: list[ActivityBooking]
 
 
 class HandoffRead(ResponseModel):

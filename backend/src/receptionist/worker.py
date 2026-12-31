@@ -14,6 +14,7 @@ from receptionist.core.db import create_engine, create_session_factory
 from receptionist.core.logging import configure_logging
 from receptionist.integrations.messaging.factory import create_sms_sender
 from receptionist.jobs.expire_holds import expire_holds
+from receptionist.jobs.guests import remove_guest_clinics
 from receptionist.jobs.messages import queue_reminders, send_messages
 from receptionist.jobs.system import ping
 
@@ -40,6 +41,7 @@ class WorkerSettings:
         # Every 10 seconds, so a patient's confirmation arrives while they are still on the line.
         cron(send_messages, second=set(range(0, 60, 10)), unique=True),
         cron(queue_reminders, minute=set(range(0, 60, 5)), second=15, unique=True),
+        cron(remove_guest_clinics, minute={7, 37}, second=45, unique=True),
     ]
     on_startup = startup
     on_shutdown = shutdown

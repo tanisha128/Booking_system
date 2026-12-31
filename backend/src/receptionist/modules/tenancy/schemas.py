@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -23,6 +24,7 @@ class TenantRead(ResponseModel):
     id: uuid.UUID
     name: str
     timezone: str
+    guest_until: datetime | None  # a visitor's sample clinic, deleted at this time
 
 
 class MeRead(ResponseModel):

@@ -169,11 +169,11 @@ describe("Messages page", () => {
     });
   });
 
-  it("is in the managers' menu but not the staff's", async () => {
+  it("is left out of every menu for now", async () => {
     managerApi();
     const { unmount } = renderApp("/messages");
     const nav = await screen.findByRole("navigation");
-    expect(within(nav).getByRole("link", { name: "Messages" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Messages" })).not.toBeInTheDocument();
     unmount();
 
     fakeApi({
